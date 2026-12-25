@@ -231,7 +231,7 @@ ol.how li{margin:5px 0}
   <div class="readout glass" id="readout" hidden><b class="num" id="roMain">0</b><small class="num" id="roSub"></small></div>
   <div class="chipline" id="chips" data-ui><span class="glass num" id="chDist" hidden></span><span class="glass" id="chSteady" hidden></span></div>
   <div class="lost glass" id="lost" hidden data-ui><i></i><span><b id="lostH">Surface lost</b><span id="lostTx"></span></span></div>
-  <div class="hint glass" id="hint"><div class="ph"></div><span id="hintTx">Point at the floor, a wall or a table and move your phone slowly from side to side.</span><small id="hintSt" class="num" style="display:block;margin-top:10px;font-size:12px;color:#c9ccd2;font-weight:600"></small></div>
+  <div class="hint glass" id="hint"><div class="ph"></div><span id="hintTx">Point at the floor, a wall or a table and move your phone slowly from side to side.</span><small id="hintSt" class="num" style="display:block;margin-top:10px;font-size:12px;color:#c9ccd2;font-weight:600"></small><button id="dgBtn" style="margin-top:12px;height:36px;padding:0 14px;border-radius:12px;background:rgba(255,255,255,.12);font-size:13px;font-weight:700">Show details</button><pre id="dgx" hidden style="text-align:left;white-space:pre-wrap;font:600 11.5px/1.45 ui-monospace,monospace;color:#e6e7ea;margin:12px 0 0;max-height:40vh;overflow:auto"></pre></div>
   <div class="arbot" data-ui>
     <button class="side glass" id="arUndo" aria-label="Undo last point" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
     <button class="plus" id="arAdd" aria-label="Add point" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
@@ -307,7 +307,7 @@ ol.how li{margin:5px 0}
 {
 /* ---------- storage ---------- */
 const KEY='naap.v1';
-let store={prefs:{unit:'cm',second:true,haptic:true,sound:true,snap:true,cal:1,calAt:0,lvl:{x:0,y:0,e:0}},saved:[]};
+let store={prefs:{unit:'cm',second:true,haptic:true,sound:true,snap:true,depth:false,cal:1,calAt:0,lvl:{x:0,y:0,e:0}},saved:[]};
 try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s){store.prefs={...store.prefs,...s.prefs};store.saved=Array.isArray(s.saved)?s.saved:[]}}catch(e){}
 const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(store))}catch(e){
   store.saved.slice(20).forEach(x=>delete x.thumb);try{localStorage.setItem(KEY,JSON.stringify(store))}catch(_){}}};
@@ -475,11 +475,12 @@ $('bCal').onclick=()=>sheet(`<h3>Calibrate AR</h3><p>Every phone's camera is a l
   $('cGo').onclick=()=>{close();if(xrOK){AR.mode='length';startAR()}};
 });
 
-const VER='Version 1.4 · 25 Dec 2026';
+const VER='Version 1.5 · 25 Dec 2026';
 $('bSet').onclick=()=>sheet(`<h3>Settings</h3><p style="margin-top:-4px">${VER}</p>
   <div class="opt"><span>Show a second unit<small>Feet and inches beside centimetres, or the other way round</small></span><button class="sw" id="s2" aria-pressed="${P.second}" aria-label="Show a second unit"></button></div>
   <div class="opt"><span>Vibrate on each point</span><button class="sw" id="sh" aria-pressed="${P.haptic}" aria-label="Vibrate"></button></div>
   <div class="opt"><span>Soft click sound</span><button class="sw" id="ss" aria-pressed="${P.sound}" aria-label="Click sound"></button></div>
+  <div class="opt"><span>Use the depth sensor in AR<small>Only for phones that have one. Off works on every AR phone.</small></span><button class="sw" id="sd" aria-pressed="${P.depth}" aria-label="Use the depth sensor"></button></div>
   <div class="opt"><span>Snap to corners in photos<small>Moves a point onto the nearest sharp corner when you let go</small></span><button class="sw" id="sn" aria-pressed="${P.snap}" aria-label="Snap to corners"></button></div>
   <h4>Getting exact results</h4>
   <ol class="how"><li><b>AR:</b> move slowly until the ring turns gold and says Steady, then tap. Stay within about 1 to 2 m of what you measure. Calibrate once with an A4 sheet.</li>
@@ -487,7 +488,7 @@ $('bSet').onclick=()=>sheet(`<h3>Settings</h3><p style="margin-top:-4px">${VER}<
   <li>Typical error: AR about 0.5 to 1% of the length after calibration; photo about 1 to 3 mm per 10 cm in a sharp, straight-on photo.</li></ol>
   <div class="row"><button class="btn y" id="sOk">Done</button></div>`,close=>{
   const flip=(id,k,after)=>{$(id).onclick=e=>{P[k]=!P[k];e.currentTarget.setAttribute('aria-pressed',P[k]);persist();after&&after()}};
-  flip('s2','second',renderSaved);flip('sh','haptic');flip('ss','sound');flip('sn','snap');
+  flip('s2','second',renderSaved);flip('sh','haptic');flip('ss','sound');flip('sn','snap');flip('sd','depth');
   $('sOk').onclick=close;
 });
 
@@ -524,7 +525,7 @@ function rayHeight(b,c,d,u=[0,1,0],withGap){
 }
 
 /* ---------- AR session ---------- */
-const AR={mode:'length',pts:[],err:[],closed:false,top:null,ret:null,retM:null,hitSeen:0,live:null,lastHit:0,samples:[],steady:false,up:[0,1,0],snapIdx:-1,_lastSnap:-1};
+const AR={dg:{frames:0,poses:0,emu:0,hitFrames:0,errs:0,lastErr:''},mode:'length',pts:[],err:[],closed:false,top:null,ret:null,retM:null,hitSeen:0,live:null,lastHit:0,samples:[],steady:false,up:[0,1,0],snapIdx:-1,_lastSnap:-1};
 const arc=$('arc'),ctx=arc.getContext('2d');
 let session=null,refSpace=null,hitSrc=null,gl=null,camPos=[0,0,0];
 const C=v=>v*P.cal;
@@ -535,7 +536,7 @@ async function startAR(){
   const root=$('ar');root.hidden=false;
   try{
     const base={requiredFeatures:['hit-test','local'],optionalFeatures:['dom-overlay'],domOverlay:{root}};
-    try{session=await navigator.xr.requestSession('immersive-ar',{...base,optionalFeatures:['dom-overlay','depth-sensing','light-estimation'],depthSensing:{usagePreference:['cpu-optimized'],dataFormatPreference:['luminance-alpha','float32']}})}
+    try{session=await navigator.xr.requestSession('immersive-ar',P.depth?{...base,optionalFeatures:['dom-overlay','depth-sensing','light-estimation'],depthSensing:{usagePreference:['cpu-optimized'],dataFormatPreference:['luminance-alpha','float32']}}:{...base,optionalFeatures:['dom-overlay','light-estimation']})}
     catch(e){if(e.name==='NotAllowedError')throw e;session=await navigator.xr.requestSession('immersive-ar',base)}
   }catch(e){root.hidden=true;session=null;toast(/Permission|NotAllowed/i.test(e.name+e.message)?'Camera permission was refused':'AR could not start on this phone');return}
   setMode(AR.mode,true);
@@ -548,10 +549,10 @@ async function startAR(){
     session.updateRenderState({baseLayer:new XRWebGLLayer(session,gl)});
     refSpace=await session.requestReferenceSpace('local');
     const viewer=await session.requestReferenceSpace('viewer');
-    try{hitSrc=await session.requestHitTestSource({space:viewer,entityTypes:['plane','point']})}
-    catch(e){hitSrc=await session.requestHitTestSource({space:viewer})}
+    try{hitSrc=await session.requestHitTestSource({space:viewer,entityTypes:['plane','point']});AR.hitMode='planes and points'}
+    catch(e){hitSrc=await session.requestHitTestSource({space:viewer});AR.hitMode='planes only'}
   }catch(e){toast('AR could not start on this phone');session.end();return}
-  AR.depth=session.depthUsage==='cpu-optimized';AR.probe=null;AR.plane=null;AR.hitSeen=0;AR.camHist=[];AR.t0=0;AR.trackT=0;
+  AR.dg={frames:0,poses:0,emu:0,hitFrames:0,errs:0,lastErr:''};AR.depth=session.depthUsage==='cpu-optimized';AR.probe=null;AR.plane=null;AR.hitSeen=0;AR.camHist=[];AR.t0=0;AR.trackT=0;
   try{if(session.requestLightProbe)AR.probe=await session.requestLightProbe()}catch(e){}
   session.addEventListener('select',()=>addPoint());
   sizeCanvas();
@@ -563,6 +564,8 @@ addEventListener('resize',()=>session&&sizeCanvas());
 $('arClose').onclick=()=>session?.end();
 document.querySelectorAll('[data-ui]').forEach(el=>el.addEventListener('beforexrselect',e=>e.preventDefault()));
 $('readout').addEventListener('beforexrselect',e=>e.preventDefault());
+$('hint').addEventListener('beforexrselect',e=>e.preventDefault());
+$('dgBtn').onclick=()=>{const x=$('dgx');x.hidden=!x.hidden;$('dgBtn').textContent=x.hidden?'Show details':'Hide details';if(!x.hidden)x.textContent=dgText()};
 
 const MODE_TIP={board:'Tap + on 3 corners of the board, going round it. Naap finds the 4th corner and checks it is square.',length:'Tap + at the start, then at each end. Keep going to measure more sides.',area:'Tap + at each corner, then tap the first point to close.',height:'Put the ring where the object meets the floor, then tap +.',room:'Tap + at each floor corner, close it, then aim at the ceiling and tap +.'};
 function setMode(m,quiet){AR.mode=m;[...$('arMode').children].forEach(x=>x.setAttribute('aria-pressed',x.dataset.m===m));resetMeasure();if(!quiet)toast(MODE_TIP[m],$('arToast'))}
@@ -623,14 +626,26 @@ function saveAR(){
   resetMeasure();tick('done');toast('Saved. Add a name or note from the home screen.',$('arToast'));
 }
 
+// one bad frame must never freeze AR, so every frame runs inside try/catch and errors are counted for the details panel
 function onFrame(t,frame){
   if(!session)return;
   session.requestAnimationFrame(onFrame);
+  const D=AR.dg;D.frames++;
+  try{frameBody(t,frame)}catch(e){D.errs++;D.lastErr=(e&&e.message||String(e)).slice(0,140)}
+  if(!$('dgx').hidden&&D.frames%15===0)$('dgx').textContent=dgText();
+}
+function dgText(){const D=AR.dg,pc=n=>D.frames?Math.round(n/D.frames*100)+'%':'0%',cv=(navigator.userAgent.match(/Chrome\/([\d.]+)/)||[])[1]||'unknown';
+  return [VER,'Chrome '+cv,'Features: '+((session&&session.enabledFeatures)?[...session.enabledFeatures].join(', '):'not listed'),
+    'Screen overlay: '+(session&&session.domOverlayState?session.domOverlayState.type:'none'),'Depth sensor: '+(AR.depth?'on':'off')+' · light: '+(AR.probe?'on':'off'),
+    'Frames '+D.frames+' · camera pose '+pc(D.poses)+' · tracking paused '+pc(D.emu),'Frames with a surface hit: '+D.hitFrames+' ('+pc(D.hitFrames)+')',
+    'Hit test: '+(AR.hitMode||'none'),'Errors: '+D.errs+(D.lastErr?' · '+D.lastErr:'')].join('\n')}
+function frameBody(t,frame){
   const pose=frame.getViewerPose(refSpace);
   const layer=session.renderState.baseLayer;
   gl.bindFramebuffer(gl.FRAMEBUFFER,layer.framebuffer);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
   // start-up guidance: what the camera tracking is doing right now
   if(!AR.t0)AR.t0=t;
+  if(pose){AR.dg.poses++;if(pose.emulatedPosition)AR.dg.emu++}
   const tracking=!!pose&&!pose.emulatedPosition;if(tracking&&!AR.trackT)AR.trackT=t;if(!tracking)AR.trackT=0;
   if(!AR.hitSeen&&!AR.ret){const secs=AR.trackT?(t-AR.trackT)/1000:0;
     $('hintTx').textContent=!tracking?'Starting camera tracking. Move the phone slowly from side to side.':secs<6?'Tracking. Looking for a surface: keep moving slowly so the camera sees it from a few angles.':'Still looking. Hold the phone higher, about 1 m from the floor, tilt it a little instead of straight down, and move it slowly sideways. Plain or shiny surfaces are hard to see.';
@@ -650,6 +665,7 @@ function onFrame(t,frame){
   // hit test + steadiness
   // 1) a real hit on a detected surface, 2) keep the last surface going through short gaps, 3) the phone's depth sensor
   const hits=hitSrc?frame.getHitTestResults(hitSrc):[];
+  if(hits.length)AR.dg.hitFrames++;
   let np=null,nm=null,src='';
   if(hits.length){const hp=hits[0].getPose(refSpace);if(hp){nm=hp.transform.matrix;np=[nm[12],nm[13],nm[14]];src='hit';
     AR.plane={p:np,n:[nm[4],nm[5],nm[6]],dir:fwd.slice(),t};AR.lastDist=dist(np,camPos)}}
