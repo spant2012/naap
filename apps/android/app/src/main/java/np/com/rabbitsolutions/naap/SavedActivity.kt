@@ -35,7 +35,9 @@ class SavedActivity : Activity() {
         list = Ui.vbox(this, 16)
         col.addView(ScrollView(this).apply { addView(list) }, Ui.lp(h = ViewGroup.LayoutParams.MATCH_PARENT))
         setContentView(root)
+        Fx.init(this)
         render()
+        intent.getStringExtra("open")?.let { id -> store.all().firstOrNull { it.id == id }?.let { open(it) } }
     }
 
     private fun render() {
@@ -52,6 +54,16 @@ class SavedActivity : Activity() {
         items.forEach { s ->
             val card = Ui.vbox(this, 16).apply {
                 background = Ui.round(this@SavedActivity, Ui.CARD, 20f)
+                val tf = store.thumb(s.id)
+                if (tf.exists()) {
+                    val img = android.widget.ImageView(this@SavedActivity).apply {
+                        scaleType = android.widget.ImageView.ScaleType.CENTER_CROP; clipToOutline = true
+                        background = Ui.round(this@SavedActivity, Ui.CARD2, 14f, null)
+                        setImageBitmap(android.graphics.BitmapFactory.decodeFile(tf.path))
+                    }
+                    addView(img, Ui.lp(h = Ui.dpi(this@SavedActivity, 150)).apply { bottomMargin = Ui.dpi(this@SavedActivity, 12) })
+                }
+                Ui.pressable(this)
                 val head = Ui.hbox(this@SavedActivity)
                 head.addView(Ui.text(this@SavedActivity, s.label, 16.5f, Ui.INK, true), Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 head.addView(Ui.text(this@SavedActivity, when { s.room -> "Room"; s.src == "photo" -> "Photo"; else -> "AR" }, 11.5f, Ui.GOLD, true).apply {
@@ -73,15 +85,26 @@ class SavedActivity : Activity() {
 
     private fun open(s: Saved) {
         Ui.sheet(this) { col, close ->
+            val tf = store.thumb(s.id)
+            if (tf.exists()) col.addView(android.widget.ImageView(this).apply {
+                scaleType = android.widget.ImageView.ScaleType.CENTER_CROP; clipToOutline = true
+                background = Ui.round(this@SavedActivity, Ui.CARD2, 18f, null)
+                setImageBitmap(android.graphics.BitmapFactory.decodeFile(tf.path))
+            }, Ui.lp(h = Ui.dpi(this, 220)).apply { bottomMargin = Ui.dpi(this@SavedActivity, 12) })
             val name = Ui.field(this, "Name", s.label)
             col.addView(name)
             col.addView(Ui.text(this, DateFormat.getDateTimeInstance().format(Date(s.t)), 12f, Ui.MUTED).apply { setPadding(0, Ui.dpi(this@SavedActivity, 6), 0, Ui.dpi(this@SavedActivity, 6)) })
             s.parts.forEach { col.addView(Ui.row(this, Units.NAMES[it.k] ?: it.k, Units.part(it, store.unit))) }
+            s.shape?.takeIf { it.size >= 3 }?.let { sh ->
+                col.addView(Ui.text(this, "Floor plan", 13f, Ui.MUTED).apply { setPadding(0, Ui.dpi(this@SavedActivity, 12), 0, Ui.dpi(this@SavedActivity, 6)) })
+                col.addView(PlanView(this, sh, store.unit), Ui.lp(h = Ui.dpi(this, 230)))
+            }
             val note = Ui.field(this, "Note", s.note).apply { isSingleLine = false; minLines = 2 }
             col.addView(note, Ui.lp(top = Ui.dpi(this, 10)))
             fun keep(): Saved { val n = s.copy(label = name.text.toString().ifBlank { s.label }, note = note.text.toString()); store.update(n); return n }
             val r1 = Ui.hbox(this)
-            r1.addView(Ui.button(this, "Share") { share(text(keep())) }, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            r1.addView(Ui.button(this, "Share picture", true) { Report.shareCard(this, keep(), store.unit) }, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            r1.addView(Ui.button(this, "Text") { share(text(keep())) }, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = Ui.dpi(this@SavedActivity, 8) })
             r1.addView(Ui.button(this, "Delete") {
                 store.delete(s.id); close(); render(); Ui.toast(this, "Deleted")
             }, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = Ui.dpi(this@SavedActivity, 8) })
@@ -163,7 +186,25 @@ class SavedActivity : Activity() {
                 startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/csv")
                     .putExtra(Intent.EXTRA_TITLE, "naap-measurements.csv"), 7)
             }, Ui.lp(top = Ui.dpi(this, 14)))
+            col.addView(Ui.button(this, "PDF report with photos") {
+                close()
+                startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/pdf")
+                    .putExtra(Intent.EXTRA_TITLE, "naap-report.pdf"), 8)
+            }, Ui.lp(top = Ui.dpi(this, 8)))
             col.addView(Ui.button(this, "Share as text") { close(); share(all.joinToString("\n\n") { text(it) }) }, Ui.lp(top = Ui.dpi(this, 8)))
+            col.addView(Ui.text(this, "Backup", 13f, Ui.MUTED).apply { setPadding(0, Ui.dpi(this@SavedActivity, 16), 0, 0) })
+            col.addView(Ui.text(this, "Keep a copy of everything, photos included, in your files or Drive. Nothing is uploaded by Naap.", 13f, Ui.MUTED))
+            val br = Ui.hbox(this)
+            br.addView(Ui.button(this, "Back up") {
+                close()
+                startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json")
+                    .putExtra(Intent.EXTRA_TITLE, "naap-backup.json"), 9)
+            }, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            br.addView(Ui.button(this, "Restore") {
+                close()
+                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 10)
+            }, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = Ui.dpi(this@SavedActivity, 8) })
+            col.addView(br, Ui.lp(top = Ui.dpi(this, 8)))
         }
     }
 
@@ -181,6 +222,16 @@ class SavedActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         val uri = data?.data
+        if (resultCode == RESULT_OK && uri != null && requestCode in 8..10) {
+            try {
+                when (requestCode) {
+                    8 -> { Report.writePdf(this, uri); Ui.toast(this, "Report saved") }
+                    9 -> { Report.writeBackup(this, uri); Ui.toast(this, "Backup saved") }
+                    10 -> { val n = Report.readBackup(this, uri); render(); Ui.toast(this, if (n == 0) "Nothing new in that backup" else "Added $n measurements") }
+                }
+            } catch (e: Exception) { Ui.toast(this, if (requestCode == 10) "That isn't a Naap backup file" else "Could not save the file") }
+            return
+        }
         if (requestCode == 7 && resultCode == RESULT_OK && uri != null) {
             try {
                 contentResolver.openOutputStream(uri)?.use { it.write(csv().toByteArray()) }

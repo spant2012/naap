@@ -170,8 +170,15 @@ class PhotoActivity : Activity() {
             col.addView(name); col.addView(note, Ui.lp(top = Ui.dpi(this, 8)))
             col.addView(Ui.button(this, "Save", true) {
                 val parts = r.flatMap { it.second }
-                store.add(Saved(store.newId(), name.text.toString().ifBlank { "Photo" }, System.currentTimeMillis(), "photo", parts, note.text.toString()))
-                close(); Ui.toast(this, "Saved")
+                val item = Saved(store.newId(), name.text.toString().ifBlank { "Photo" }, System.currentTimeMillis(), "photo", parts, note.text.toString())
+                store.add(item)
+                try {
+                    val b = Bitmap.createBitmap(pv.width, pv.height, Bitmap.Config.ARGB_8888)
+                    pv.draw(Canvas(b))
+                    val w = 720; val small = Bitmap.createScaledBitmap(b, w, (b.height * w / b.width.toFloat()).toInt(), true)
+                    java.io.FileOutputStream(store.thumb(item.id)).use { small.compress(Bitmap.CompressFormat.JPEG, 86, it) }
+                } catch (e: Exception) {}
+                close(); Fx.done(pv); Ui.toast(this, "Saved with the photo")
             }, Ui.lp(top = Ui.dpi(this, 12)))
         }
     }

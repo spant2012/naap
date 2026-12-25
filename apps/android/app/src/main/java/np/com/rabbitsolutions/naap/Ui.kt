@@ -59,7 +59,21 @@ object Ui {
         background = if (primary) gold(c, 16f) else round(c, CARD2, 16f)
         setPadding(dpi(c, 18), dpi(c, 14), dpi(c, 18), dpi(c, 14))
         isClickable = true; isFocusable = true
-        setOnClickListener { onClick() }
+        pressable(this)
+        setOnClickListener { Fx.tap(this); onClick() }
+    }
+
+    /** Gentle shrink while pressed, spring back on release. */
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    fun pressable(v: View) {
+        v.setOnTouchListener { view, e ->
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> view.animate().scaleX(0.96f).scaleY(0.96f).setDuration(90).start()
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL ->
+                    view.animate().scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(android.view.animation.OvershootInterpolator(3f)).start()
+            }
+            false
+        }
     }
 
     fun vbox(c: Context, pad: Int = 0) = LinearLayout(c).apply {
@@ -100,6 +114,7 @@ object Ui {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             setGravity(Gravity.BOTTOM)
+            setWindowAnimations(R.style.SheetAnim)
             addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND); setDimAmount(0.55f)
             setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         }

@@ -120,11 +120,32 @@ object Units {
     val NAMES = mapOf(
         "len" to "Length", "total" to "Total", "area" to "Area", "per" to "Perimeter", "h" to "Height",
         "wall" to "Wall area", "vol" to "Volume", "ang" to "Angle", "floor" to "Floor area",
-        "w" to "Width", "ht" to "Height", "diag" to "Diagonal"
+        "w" to "Width", "ht" to "Height", "diag" to "Diagonal", "dist" to "Distance"
     )
 
+    /** Optional Nepali land units next to areas: "ropani" (hills) or "bigha" (Terai). */
+    var land = "off"
+
+    fun landArea(a: Float, mode: String = land): String? {
+        fun split(v: Float, sizes: FloatArray, names: List<String>): String {
+            var r = v; val out = mutableListOf<String>()
+            sizes.forEachIndexed { i, s ->
+                val n = if (i == sizes.size - 1) Math.round(r / s).toInt() else (r / s).toInt()
+                r -= n * s
+                if (n > 0 || (i == sizes.size - 1 && out.isEmpty())) out += "$n ${names[i]}"
+            }
+            return out.joinToString(" ")
+        }
+        return when (mode) {
+            "ropani" -> split(a, floatArrayOf(508.72f, 31.80f, 7.95f, 1.99f), listOf("ropani", "aana", "paisa", "daam"))
+            "bigha" -> split(a, floatArrayOf(6772.63f, 338.63f, 16.93f), listOf("bigha", "kattha", "dhur"))
+            else -> null
+        }
+    }
+
     fun part(p: Part, u: String): String = when (p.k) {
-        "area", "floor", "wall" -> area(p.v, u)
+        "area", "floor" -> area(p.v, u) + (landArea(p.v)?.let { " ($it)" } ?: "")
+        "wall" -> area(p.v, u)
         "vol" -> vol(p.v, u)
         "ang" -> String.format(Locale.US, "%.1f°", p.v)
         else -> len(p.v, u)
@@ -138,11 +159,13 @@ data class Part(val k: String, val v: Float)
 
 data class Saved(
     val id: String, val label: String, val t: Long, val src: String, val parts: List<Part>,
-    val note: String = "", val room: Boolean = false, val plan: JSONObject? = null
+    val note: String = "", val room: Boolean = false, val plan: JSONObject? = null,
+    val shape: List<FloatArray>? = null   // floor outline seen from above, in metres
 ) {
     fun toJson(): JSONObject = JSONObject().put("id", id).put("label", label).put("t", t).put("src", src)
         .put("note", note).put("room", room).put("plan", plan ?: JSONObject.NULL)
         .put("parts", JSONArray().apply { parts.forEach { put(JSONObject().put("k", it.k).put("v", it.v.toDouble())) } })
+        .put("shape", shape?.let { s -> JSONArray().apply { s.forEach { put(JSONArray().put(it[0].toDouble()).put(it[1].toDouble())) } } } ?: JSONObject.NULL)
 
     companion object {
         fun from(o: JSONObject): Saved {
@@ -151,7 +174,8 @@ data class Saved(
                 o.optString("id", o.optLong("t").toString()), o.optString("label", "Measurement"), o.optLong("t"),
                 o.optString("src", "ar"),
                 (0 until ps.length()).map { Part(ps.getJSONObject(it).getString("k"), ps.getJSONObject(it).getDouble("v").toFloat()) },
-                o.optString("note", ""), o.optBoolean("room", false), o.optJSONObject("plan")
+                o.optString("note", ""), o.optBoolean("room", false), o.optJSONObject("plan"),
+                o.optJSONArray("shape")?.let { a -> (0 until a.length()).map { i -> a.getJSONArray(i).let { floatArrayOf(it.getDouble(0).toFloat(), it.getDouble(1).toFloat()) } } }
             )
         }
     }
@@ -196,6 +220,15 @@ class Store(ctx: Context) {
     var haptic: Boolean
         get() = sp.getBoolean("haptic", true)
         set(v) { sp.edit().putBoolean("haptic", v).apply() }
+    var sound: Boolean
+        get() = sp.getBoolean("sound", true)
+        set(v) { sp.edit().putBoolean("sound", v).apply() }
+    var land: String
+        get() = sp.getString("land", "off") ?: "off"
+        set(v) { sp.edit().putString("land", v).apply() }
+    var onboarded: Boolean
+        get() = sp.getBoolean("onboarded", false)
+        set(v) { sp.edit().putBoolean("onboarded", v).apply() }
     var depth: Boolean
         get() = sp.getBoolean("depth", true)
         set(v) { sp.edit().putBoolean("depth", v).apply() }
@@ -215,7 +248,11 @@ class Store(ctx: Context) {
 
     fun add(s: Saved) = save(listOf(s) + all())
     fun update(s: Saved) = save(all().map { if (it.id == s.id) s else it })
-    fun delete(id: String) = save(all().filter { it.id != id })
+    fun delete(id: String) { thumb(id).delete(); save(all().filter { it.id != id }) }
+
+    /** Picture kept with each measurement. */
+    fun thumb(id: String): java.io.File = java.io.File(dir, "$id.jpg")
+    private val dir = java.io.File(ctx.filesDir, "thumbs").apply { mkdirs() }
 
     fun newId() = java.lang.Long.toString(System.currentTimeMillis(), 36) + (1000..9999).random()
 }
