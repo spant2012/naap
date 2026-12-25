@@ -14,3 +14,11 @@ Everything stays on the phone. No account, no internet needed after the first vi
 ## Files
 
 `index.html` is the whole app. `sw.js` keeps it working offline (bump `VERSION` on each update). `manifest.webmanifest` and the icons make it installable. The Manrope font in `fonts/` is under the SIL Open Font License.
+
+## Native apps
+
+`apps/android` is the Android app (Kotlin, ARCore). It finds floors and walls with the normal camera, so a depth sensor is not needed; depth from motion is used where the phone supports it. Modes: Length, Area, Height, Board, with a saved list.
+
+`apps/ios` is the iPhone app (SwiftUI, ARKit). Same modes; on LiDAR iPhones (Pro models) points snap to the live 3D mesh and a whole-room scan (Apple RoomPlan) gives floor area, wall area, height and volume.
+
+Every push builds both in GitHub Actions ("Build apps"). The Android build gives an installable APK under the run's Artifacts. The iPhone build is a compile check only; installing it needs a Mac with Xcode (`brew install xcodegen && cd apps/ios && xcodegen generate`, then open `Naap.xcodeproj`).
