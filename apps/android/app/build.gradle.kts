@@ -15,6 +15,16 @@ android {
         versionName = "1.1"
     }
 
+    signingConfigs {
+        // On GitHub the key lives only in the private build cache, never in the repo.
+        getByName("debug") {
+            val ks = System.getenv("NAAP_KEYSTORE")
+            if (ks != null && file(ks).exists()) {
+                storeFile = file(ks); storePassword = "android"; keyAlias = "androiddebugkey"; keyPassword = "android"
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false

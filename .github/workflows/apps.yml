@@ -27,9 +27,16 @@ jobs:
       # so a new version installs over the old one.
       - uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
-          key: naap-debug-keystore-v1
+          path: ~/naap-keys
+          key: naap-signing-key-v1
+      - name: Make the signing key once
+        run: |
+          mkdir -p ~/naap-keys
+          [ -f ~/naap-keys/debug.keystore ] || keytool -genkeypair -keystore ~/naap-keys/debug.keystore -storepass android -keypass android \
+            -alias androiddebugkey -dname "CN=Naap" -keyalg RSA -keysize 2048 -validity 10000
       - run: gradle assembleDebug --no-daemon --stacktrace
+        env:
+          NAAP_KEYSTORE: /home/runner/naap-keys/debug.keystore
       - uses: actions/upload-artifact@v4
         with:
           name: naap-android
