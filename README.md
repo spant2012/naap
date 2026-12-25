@@ -21,4 +21,4 @@ Everything stays on the phone. No account, no internet needed after the first vi
 
 `apps/ios` is the iPhone app (SwiftUI, ARKit). Same modes; on LiDAR iPhones (Pro models) points snap to the live 3D mesh and a whole-room scan (Apple RoomPlan) gives floor area, wall area, height and volume.
 
-Every push builds both in GitHub Actions ("Build apps"). The Android build gives an installable APK under the run's Artifacts. The iPhone build is a compile check only; installing it needs a Mac with Xcode (`brew install xcodegen && cd apps/ios && xcodegen generate`, then open `Naap.xcodeproj`).
+Every push builds both in GitHub Actions ("Build apps"). The Android build is put on the Releases page as Naap.apk: https://github.com/spant2012/naap/releases/latest/download/Naap.apk The iPhone build is a compile check only; installing it needs a Mac with Xcode (`brew install xcodegen && cd apps/ios && xcodegen generate`, then open `Naap.xcodeproj`).

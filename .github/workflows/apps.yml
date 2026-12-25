@@ -9,6 +9,8 @@ jobs:
   android:
     name: Android app
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     defaults:
       run:
         working-directory: apps/android
@@ -26,6 +28,17 @@ jobs:
         with:
           name: naap-android
           path: apps/android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Put the app on the Releases page
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk Naap.apk
+          gh release view android -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create android -R "$GITHUB_REPOSITORY" --target main --latest \
+              --title "Naap for Android" \
+              --notes "Download Naap.apk on your Android phone and open it to install. Your phone may ask you to allow installs from your browser or Files app. Needs a phone that supports Google Play Services for AR."
+          gh release upload android Naap.apk -R "$GITHUB_REPOSITORY" --clobber
 
   ios:
     name: iPhone app (compile check, unsigned)
