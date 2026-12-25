@@ -1,20 +1,21 @@
 package np.com.rabbitsolutions.naap
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.Surface
+import android.view.ViewGroup
 import android.view.WindowManager
-import android.widget.EditText
+import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -23,7 +24,6 @@ import com.google.ar.core.ArCoreApk
 import com.google.ar.core.Config
 import com.google.ar.core.DepthPoint
 import com.google.ar.core.Frame
-import com.google.ar.core.InstantPlacementPoint
 import com.google.ar.core.Plane
 import com.google.ar.core.Point
 import com.google.ar.core.Pose
@@ -41,7 +41,7 @@ import kotlin.math.abs
 
 class MainActivity : AppCompatActivity(), GLSurfaceView.Renderer {
 
-    private enum class Mode(val title: String) { LENGTH("Length"), AREA("Area"), HEIGHT("Height"), BOARD("Board") }
+    enum class Mode(val title: String) { LENGTH("Length"), AREA("Area"), HEIGHT("Height"), ROOM("Room"), BOARD("Board") }
 
     private lateinit var surface: GLSurfaceView
     private lateinit var overlay: OverlayView
@@ -59,28 +59,31 @@ class MainActivity : AppCompatActivity(), GLSurfaceView.Renderer {
     // State touched only on the camera thread.
     private var mode = Mode.LENGTH
     private val anchors = mutableListOf<Anchor>()
-    private var heightTop: Float? = null
+    private var floorClosed = false        // area / room outline closed
+    private var heightTop: Float? = null   // live height for Height and Room
     private var done = false
+    private var testA4 = false             // accuracy check against an A4 sheet
     private val samples = ArrayDeque<Pair<Long, FloatArray>>()
     private var live: FloatArray? = null
-    private var liveFull = false
+    private var liveDist = 0f
     private var steady = false
-    private var heldPlane: Pair<FloatArray, FloatArray>? = null // point, normal
+    private var heldPlane: Pair<FloatArray, FloatArray>? = null // point, normal (from real planes only)
     private var heldUntil = 0L
     private var lastHitAt = 0L
     private var lastCamPos: FloatArray? = null
     private var lastCamAt = 0L
     private var camSpeed = 0f
-    private var lastParts: List<Part> = emptyList()
+    @Volatile private var lastParts: List<Part> = emptyList()
 
     @Volatile private var unit = "cm"
+    @Volatile private var cal = 1f
+    @Volatile private var useDepth = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         store = Store(this)
-        unit = store.unit
 
         surface = findViewById(R.id.surface)
         overlay = findViewById(R.id.overlay)
@@ -91,47 +94,61 @@ class MainActivity : AppCompatActivity(), GLSurfaceView.Renderer {
         surface.renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
 
         buildModes()
-        val unitBtn = findViewById<TextView>(R.id.btnUnit)
-        unitBtn.text = unit
-        unitBtn.setOnClickListener {
+        findViewById<TextView>(R.id.btnUnit).setOnClickListener {
             unit = Units.ALL[(Units.ALL.indexOf(unit) + 1) % Units.ALL.size]
-            store.unit = unit; unitBtn.text = unit
+            store.unit = unit; (it as TextView).text = unit
         }
-        findViewById<TextView>(R.id.btnAdd).setOnClickListener { v ->
-            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-            jobs.add { addPoint(it) }
-        }
+        findViewById<TextView>(R.id.btnAdd).setOnClickListener { jobs.add { addPoint() } }
         findViewById<TextView>(R.id.btnUndo).setOnClickListener { jobs.add { undo() } }
-        findViewById<TextView>(R.id.btnUndo).setOnLongClickListener { jobs.add { clear() }; true }
-        findViewById<TextView>(R.id.btnSave).setOnClickListener { jobs.add { val p = lastParts; runOnUiThread { saveDialog(p) } } }
-        findViewById<TextView>(R.id.btnSaved).setOnClickListener { showSaved() }
+        findViewById<TextView>(R.id.btnUndo).setOnLongClickListener { jobs.add { clear() }; buzz(); true }
+        findViewById<TextView>(R.id.btnSave).setOnClickListener { val p = lastParts; saveDialog(p) }
+        findViewById<TextView>(R.id.btnSaved).setOnClickListener { menu() }
+        if (intent.getBooleanExtra("testA4", false)) startA4Test()
+    }
+
+    override fun onNewIntent(i: Intent) {
+        super.onNewIntent(i)
+        if (i.getBooleanExtra("testA4", false)) startA4Test()
     }
 
     private fun buildModes() {
         val box = findViewById<LinearLayout>(R.id.modes)
+        box.removeAllViews()
         Mode.values().forEach { m ->
             val t = TextView(this).apply {
-                text = m.title; gravity = android.view.Gravity.CENTER; textSize = 13f
-                setTextColor(0xFFF4F2EC.toInt()); setBackgroundResource(R.drawable.mode_chip)
+                text = m.title; gravity = Gravity.CENTER; textSize = 12.5f
+                setTextColor(Ui.INK); setBackgroundResource(R.drawable.mode_chip)
                 isSelected = m == Mode.LENGTH
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
                 setOnClickListener {
                     for (i in 0 until box.childCount) box.getChildAt(i).isSelected = false
                     isSelected = true
-                    jobs.add { clear(); mode = m }
+                    jobs.add { clear(); testA4 = false; mode = m }
                 }
             }
             box.addView(t)
         }
     }
 
+    private fun selectMode(m: Mode) {
+        val box = findViewById<LinearLayout>(R.id.modes)
+        for (i in 0 until box.childCount) box.getChildAt(i).isSelected = i == m.ordinal
+    }
+
+    private fun buzz() { if (store.haptic) overlay.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY) }
+
     // ---------- lifecycle ----------
 
     override fun onResume() {
         super.onResume()
+        unit = store.unit; cal = store.cal
+        findViewById<TextView>(R.id.btnUnit).text = unit
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CAMERA), 1); return
         }
+        val wantDepth = store.depth
+        if (session != null && wantDepth != useDepth) { session?.close(); session = null }
+        useDepth = wantDepth
         if (session == null) {
             try {
                 when (ArCoreApk.getInstance().requestInstall(this, !installAsked)) {
@@ -144,21 +161,22 @@ class MainActivity : AppCompatActivity(), GLSurfaceView.Renderer {
                     focusMode = Config.FocusMode.AUTO
                     updateMode = Config.UpdateMode.LATEST_CAMERA_IMAGE
                     lightEstimationMode = Config.LightEstimationMode.DISABLED
-                    // Instant placement lets a point appear before a surface is fully mapped.
-                    instantPlacementMode = Config.InstantPlacementMode.LOCAL_Y_UP
-                    // Depth works from motion on most ARCore phones; a depth sensor is not needed.
-                    depthMode = if (s.isDepthModeSupported(Config.DepthMode.AUTOMATIC)) Config.DepthMode.AUTOMATIC else Config.DepthMode.DISABLED
+                    instantPlacementMode = Config.InstantPlacementMode.DISABLED
+                    // Depth from motion works on most ARCore phones; no depth sensor needed.
+                    depthMode = if (useDepth && s.isDepthModeSupported(Config.DepthMode.AUTOMATIC)) Config.DepthMode.AUTOMATIC else Config.DepthMode.DISABLED
                 }
                 s.configure(cfg)
                 session = s
             } catch (e: UnavailableException) {
-                toast("This phone can't run AR: ${e.javaClass.simpleName.removeSuffix("Exception")}")
+                Ui.toast(this, "This phone can't run AR (${e.javaClass.simpleName.removeSuffix("Exception")}). Photo measuring still works.")
                 return
             } catch (e: Exception) {
-                toast("AR could not start: ${e.message}"); return
+                Ui.toast(this, "AR could not start: ${e.message}"); return
             }
         }
-        try { session?.resume() } catch (e: Exception) { toast("Camera is busy. Close other camera apps and try again."); session = null; return }
+        try { session?.resume() } catch (e: Exception) {
+            Ui.toast(this, "Camera is busy. Close other camera apps and try again."); session = null; return
+        }
         geometryChanged = true
         surface.onResume()
     }
@@ -177,7 +195,7 @@ class MainActivity : AppCompatActivity(), GLSurfaceView.Renderer {
     override fun onRequestPermissionsResult(rc: Int, perms: Array<out String>, res: IntArray) {
         super.onRequestPermissionsResult(rc, perms, res)
         if (res.firstOrNull() != PackageManager.PERMISSION_GRANTED) {
-            toast("Naap needs the camera to measure."); finish()
+            Ui.toast(this, "Naap needs the camera to measure."); finish()
         }
     }
 
@@ -216,173 +234,196 @@ class MainActivity : AppCompatActivity(), GLSurfaceView.Renderer {
         cam.getProjectionMatrix(proj, 0, 0.03f, 100f)
         cam.getViewMatrix(view, 0)
         Matrix.multiplyMM(vp, 0, proj, 0, view, 0)
-        fun scr(p: FloatArray?): FloatArray? {
-            if (p == null) return null
-            val v = floatArrayOf(p[0], p[1], p[2], 1f); val o = FloatArray(4)
-            Matrix.multiplyMV(o, 0, vp, 0, v, 0)
-            if (o[3] <= 0.0001f) return null
-            return floatArrayOf((o[0] / o[3] + 1) / 2 * viewW, (1 - o[1] / o[3]) / 2 * viewH)
+        val scr: (FloatArray?) -> FloatArray? = { p ->
+            if (p == null) null else {
+                val o = FloatArray(4)
+                Matrix.multiplyMV(o, 0, vp, 0, floatArrayOf(p[0], p[1], p[2], 1f), 0)
+                if (o[3] <= 0.0001f) null else floatArrayOf((o[0] / o[3] + 1) / 2 * viewW, (1 - o[1] / o[3]) / 2 * viewH)
+            }
         }
 
         if (cam.trackingState != TrackingState.TRACKING) {
-            live = null; samples.clear()
+            live = null; samples.clear(); steady = false
             val why = when (cam.trackingFailureReason) {
                 TrackingFailureReason.INSUFFICIENT_LIGHT -> "Too dark. Turn on a light."
                 TrackingFailureReason.EXCESSIVE_MOTION -> "Moving too fast. Slow down."
                 TrackingFailureReason.INSUFFICIENT_FEATURES -> "Plain surface. Aim at something with texture."
                 TrackingFailureReason.CAMERA_UNAVAILABLE -> "Camera is busy."
-                else -> "Move the phone slowly to start."
+                else -> "Move the phone slowly from side to side to start."
             }
-            publish(frame, ::scr, "Starting AR", why, 1)
+            publish(frame, scr, "Starting AR", why, 1)
             return
         }
 
-        // camera speed, for the "too fast" hint
         val cp = cam.pose.translation
         lastCamPos?.let { val dt = (now - lastCamAt) / 1000f; if (dt > 0) camSpeed = camSpeed * 0.8f + 0.2f * V.dist(it, cp) / dt }
         lastCamPos = cp; lastCamAt = now
 
-        // aim at the screen centre
+        // Aim at the screen centre. Only trust hits that are a sensible distance away:
+        // a stray feature point far away is what makes a reading jump by many metres.
         var hitPos: FloatArray? = null
-        var full = false
+        var held = false
         for (h in frame.hitTest(viewW / 2f, viewH / 2f)) {
             val t = h.trackable
+            val p = h.hitPose.translation
+            val d = V.dist(p, cp)
+            if (d < 0.08f || d > 6f) continue
             val ok = when (t) {
-                is Plane -> t.isPoseInPolygon(h.hitPose) && t.subsumedBy == null
-                is DepthPoint -> true
-                is Point -> t.orientationMode == Point.OrientationMode.ESTIMATED_SURFACE_NORMAL
+                is Plane -> t.trackingState == TrackingState.TRACKING && t.isPoseInPolygon(h.hitPose) && t.subsumedBy == null
+                is DepthPoint -> useDepth && d <= 4f
+                is Point -> t.orientationMode == Point.OrientationMode.ESTIMATED_SURFACE_NORMAL && d <= 3f
                 else -> false
             }
-            if (ok) {
-                hitPos = h.hitPose.translation; full = true
-                heldPlane = h.hitPose.translation to h.hitPose.yAxis
-                heldUntil = now + 5000; lastHitAt = now
-                break
-            }
+            if (!ok) continue
+            hitPos = p
+            if (t is Plane) { heldPlane = p to h.hitPose.yAxis; heldUntil = now + 5000 }
+            lastHitAt = now
+            break
         }
-        var held = false
+        val dir = cam.pose.zAxis.let { floatArrayOf(-it[0], -it[1], -it[2]) }
         if (hitPos == null) {
-            // keep measuring on the last surface for a few seconds
+            // keep measuring on the last real surface for a few seconds
             val hp = heldPlane
             if (hp != null && now < heldUntil) {
-                val dir = cam.pose.zAxis.let { floatArrayOf(-it[0], -it[1], -it[2]) }
                 val den = V.dot(hp.second, dir)
                 if (abs(den) > 0.64f) {
                     val t = V.dot(V.sub(hp.first, cp), hp.second) / den
-                    if (t in 0.05f..8f) { hitPos = V.add(cp, V.mul(dir, t)); full = true; held = true }
+                    if (t in 0.08f..6f) { hitPos = V.add(cp, V.mul(dir, t)); held = true }
                 }
             }
         }
-        if (hitPos == null) {
-            // a rough guess before any surface is mapped; shown, but taps wait for a real surface
-            frame.hitTestInstantPlacement(viewW / 2f, viewH / 2f, 1.2f).firstOrNull()?.let { h ->
-                val ip = h.trackable as? InstantPlacementPoint
-                if (ip != null) { hitPos = h.hitPose.translation; full = ip.trackingMethod == InstantPlacementPoint.TrackingMethod.FULL_TRACKING }
-            }
-        }
 
-        // smooth: median of the last 320 ms
-        if (hitPos != null && full) {
-            samples.addLast(now to hitPos!!)
-            while (samples.isNotEmpty() && now - samples.first().first > 320) samples.removeFirst()
+        // Smooth: median of the last 300 ms. "Steady" allows more wobble further away.
+        val hp = hitPos
+        if (hp != null) {
+            samples.addLast(now to hp)
+            while (samples.isNotEmpty() && now - samples.first().first > 300) samples.removeFirst()
             val m = floatArrayOf(
                 V.median(samples.map { it.second[0] }), V.median(samples.map { it.second[1] }), V.median(samples.map { it.second[2] }))
             val spread = samples.maxOf { V.dist(it.second, m) }
-            steady = samples.size >= 5 && spread < 0.004f
+            liveDist = V.dist(m, cp)
+            steady = samples.size >= 4 && spread < 0.003f + 0.006f * liveDist
             live = m
         } else {
-            samples.clear(); steady = false; live = hitPos
+            samples.clear(); steady = false; live = null
         }
-        liveFull = full && hitPos != null
 
+        // Height for Height mode, and ceiling height for Room once the floor is closed.
+        if (!done && ((mode == Mode.HEIGHT && anchors.size == 1) || (mode == Mode.ROOM && floorClosed))) {
+            val base = pts().first()
+            heightTop = V.rayHeight(base, cp, dir)?.takeIf { it > 0.05f && it < 8f }
+        }
+
+        val away = if (live != null) String.format(Locale.US, " · %.2f m away", liveDist * cal) else ""
         val chip = when {
-            !liveFull && live != null -> "Finding the surface…"
             live == null -> ""
-            held -> "Held surface"
-            steady -> "Steady"
-            else -> "Hold still…"
+            held -> "Held surface$away"
+            steady -> "Steady$away"
+            else -> "Hold still…$away"
         }
         val banner = when {
-            liveFull -> ""
+            live != null -> ""
             camSpeed > 0.9f -> "Moving too fast. Slow down."
-            now - lastHitAt > 2500 && lastHitAt > 0 -> "Surface lost. Aim back at the floor or wall."
             lastHitAt == 0L -> "Point at the floor and move the phone slowly."
+            now - lastHitAt > 1500 -> "No surface here. Aim at the floor, a wall or a table."
             else -> ""
         }
-        publish(frame, ::scr, chip, banner, if (live == null) 1 else if (steady) 3 else 2)
+        publish(frame, scr, chip, banner, if (live == null) 1 else if (steady) 3 else 2)
     }
 
     private fun pts(): List<FloatArray> = anchors.filter { it.trackingState != TrackingState.STOPPED }.map { it.pose.translation }
 
-    private fun addPoint(frame: Frame) {
+    private fun addPoint() {
         val s = session ?: return
         if (done) clear()
+        // Height and the room's ceiling are read from the aim, not from a surface.
+        if ((mode == Mode.HEIGHT && anchors.size == 1) || (mode == Mode.ROOM && floorClosed)) {
+            if (heightTop != null) { done = true; runOnUiThread { buzz() } }
+            else runOnUiThread { Ui.toast(this, "Aim at the top edge, straight above the point.") }
+            return
+        }
         val p = live
-        if (p == null || !liveFull) { runOnUiThread { toast("Wait for the dot to settle on a surface.") }; return }
-        if (mode == Mode.HEIGHT && anchors.size == 1) {
-            heightTop?.let { done = true }; return
+        if (p == null) { runOnUiThread { Ui.toast(this, "Aim the ring at a surface first.") }; return }
+        if ((mode == Mode.AREA || mode == Mode.ROOM) && anchors.size >= 3 && V.dist(pts().first(), p) < 0.12f) {
+            floorClosed = true
+            if (mode == Mode.AREA) done = true
+            runOnUiThread { buzz() }
+            return
         }
         anchors += s.createAnchor(Pose.makeTranslation(p[0], p[1], p[2]))
-        when (mode) {
-            Mode.LENGTH -> if (anchors.size == 2) done = true
-            Mode.BOARD -> if (anchors.size == 3) done = true
-            else -> {}
-        }
-        if (mode == Mode.AREA && anchors.size >= 3) {
-            val a = pts()
-            if (V.dist(a.first(), a.last()) < 0.03f) { anchors.removeAt(anchors.size - 1).detach(); done = true }
+        if ((mode == Mode.LENGTH && testA4 && anchors.size == 2) || (mode == Mode.BOARD && anchors.size == 3)) done = true
+        runOnUiThread { buzz() }
+        if (testA4 && done) {
+            val d = V.dist(pts()[0], pts()[1])
+            runOnUiThread { a4Result(d) }
         }
     }
 
     private fun undo() {
-        if (mode == Mode.HEIGHT && done) { done = false; return }
-        done = false
-        if (anchors.isNotEmpty()) anchors.removeAt(anchors.size - 1).detach()
+        when {
+            done && (mode == Mode.HEIGHT || mode == Mode.ROOM) -> done = false
+            mode == Mode.ROOM && floorClosed -> floorClosed = false
+            mode == Mode.AREA && done -> { done = false; floorClosed = false }
+            else -> { done = false; if (anchors.isNotEmpty()) anchors.removeAt(anchors.size - 1).detach() }
+        }
         heightTop = null
     }
 
-    private fun clear() { anchors.forEach { it.detach() }; anchors.clear(); heightTop = null; done = false; lastParts = emptyList() }
+    private fun clear() {
+        anchors.forEach { it.detach() }; anchors.clear()
+        heightTop = null; done = false; floorClosed = false; lastParts = emptyList()
+    }
 
     private fun publish(frame: Frame, scr: (FloatArray?) -> FloatArray?, chip: String, banner: String, ret: Int) {
-        val u = unit
+        val u = unit; val k = cal
         val p = pts().toMutableList()
-        val liveS = scr(live)
         val labels = mutableListOf<Pair<FloatArray, String>>()
         var big = ""; var sub = ""
         var closed = false; var rubber = false
         var hline: Pair<FloatArray?, FloatArray?>? = null
         val parts = mutableListOf<Part>()
         val dp = resources.displayMetrics.density
+        val lv = live
 
         fun segLabels(list: List<FloatArray>, close: Boolean) {
             val n = list.size; val e = if (close && n > 2) n else n - 1
             for (i in 0 until e) {
                 val a = list[i]; val b = list[(i + 1) % n]
                 val sa = scr(a); val sb = scr(b)
-                if (sa != null && sb != null) labels += OverlayView.beside(sa, sb, 18 * dp) to Units.len(V.dist(a, b), u)
+                if (sa != null && sb != null) labels += OverlayView.beside(sa, sb, 18 * dp) to Units.len(V.dist(a, b) * k, u)
             }
         }
 
         when (mode) {
             Mode.LENGTH -> {
-                val q = if (!done && live != null && liveFull && p.size == 1) p + live!! else p
-                rubber = !done && p.size == 1 && live != null
-                if (q.size == 2) {
-                    val d = V.dist(q[0], q[1]); big = Units.len(d, u)
-                    sub = if (done) "Tap + to start again" else "Tap + to set the end"
-                    parts += Part("len", d)
-                    if (done) segLabels(q, false)
-                } else sub = if (p.isEmpty()) "Tap + to set the start" else ""
+                rubber = !done && p.isNotEmpty() && lv != null
+                val q = if (rubber) p + lv!! else p
+                segLabels(p, false)
+                if (q.size >= 2) {
+                    val total = V.pathLen(q, false) * k
+                    val last = V.dist(q[q.size - 2], q.last()) * k
+                    big = Units.len(if (q.size == 2) last else total, u)
+                    sub = if (q.size > 2) "This side ${Units.len(last, u)} · ${q.size - 1} sides" else if (testA4) "Now tap + on the other end of the long side" else "Tap + to add a point, hold ↶ to start again"
+                    for (i in 1 until q.size) parts += Part("len", V.dist(q[i - 1], q[i]) * k)
+                    if (q.size > 2) {
+                        parts += Part("total", total)
+                        for (i in 1 until q.size - 1) {
+                            val ang = V.angleAt(q[i - 1], q[i], q[i + 1]); parts += Part("ang", ang)
+                            scr(q[i])?.let { labels += floatArrayOf(it[0], it[1] - 34 * dp) to String.format(Locale.US, "%.0f°", ang) }
+                        }
+                    }
+                    if (total > 20f) sub = "That looks too long. Aim at a surface closer to you."
+                } else sub = if (testA4) "Put an A4 sheet flat. Tap + on one end of its long side" else "Tap + to set the start"
             }
             Mode.AREA -> {
-                rubber = !done && p.isNotEmpty() && live != null
-                closed = done
-                val q = if (!done && live != null && liveFull && p.size >= 2) p + live!! else p
-                segLabels(p, done)
+                closed = floorClosed
+                rubber = !closed && p.isNotEmpty() && lv != null
+                val q = if (rubber && p.size >= 2) p + lv!! else p
+                segLabels(p, closed)
                 if (q.size >= 3) {
-                    val a = V.polyArea(q); big = Units.area(a, u)
-                    val per = V.pathLen(q, true)
-                    sub = "Perimeter ${Units.len(per, u)}" + if (!done) " · tap the first point to close" else ""
+                    val a = V.polyArea(q) * k * k; val per = V.pathLen(q, true) * k
+                    big = Units.area(a, u)
+                    sub = "Perimeter ${Units.len(per, u)}" + if (!closed) " · tap the first point to close" else ""
                     parts += Part("area", a); parts += Part("per", per)
                 } else sub = "Tap + on each corner"
             }
@@ -390,88 +431,178 @@ class MainActivity : AppCompatActivity(), GLSurfaceView.Renderer {
                 if (p.isEmpty()) sub = "Tap + where it meets the floor"
                 else {
                     val base = p[0]
-                    if (!done) {
-                        val cam = frame.camera.pose
-                        val d = cam.zAxis.let { floatArrayOf(-it[0], -it[1], -it[2]) }
-                        heightTop = V.rayHeight(base, cam.translation, d)?.takeIf { it > 0f }
-                    }
                     heightTop?.let { h ->
                         val top = floatArrayOf(base[0], base[1] + h, base[2])
                         hline = scr(base) to scr(top)
-                        big = Units.len(h, u); parts += Part("h", h)
-                        scr(top)?.let { labels += floatArrayOf(it[0] + 60 * dp, it[1]) to Units.len(h, u) }
+                        big = Units.len(h * k, u); parts += Part("h", h * k)
                     }
                     sub = if (done) "Tap + to start again" else "Aim at the top, then tap +"
                 }
             }
+            Mode.ROOM -> {
+                closed = floorClosed
+                rubber = !closed && p.isNotEmpty() && lv != null
+                val q = if (rubber && p.size >= 2) p + lv!! else p
+                segLabels(p, closed)
+                if (q.size >= 3) {
+                    val fa = V.polyArea(q) * k * k; val per = V.pathLen(q, true) * k
+                    big = Units.area(fa, u)
+                    parts += Part("floor", fa); parts += Part("per", per)
+                    if (!closed) sub = "Floor corners · aim back at the first corner and tap + to close"
+                    else {
+                        val h = heightTop
+                        if (h != null) {
+                            val base = p[0]
+                            hline = scr(base) to scr(floatArrayOf(base[0], base[1] + h, base[2]))
+                            parts += Part("h", h * k); parts += Part("wall", per * h * k); parts += Part("vol", fa * h * k)
+                            sub = "Height ${Units.len(h * k, u)} · walls ${Units.area(per * h * k, u)}" + if (!done) " · tap + to set" else ""
+                        } else sub = "Now aim at the ceiling above the first corner"
+                    }
+                } else sub = "Walk the floor: tap + on each corner of the room"
+            }
             Mode.BOARD -> {
                 if (p.size == 3) { p += V.add(p[0], V.sub(p[2], p[1])); closed = true }
-                else rubber = !done && p.isNotEmpty() && live != null
+                else rubber = !done && p.isNotEmpty() && lv != null
                 segLabels(p, closed)
                 if (p.size == 4) {
-                    val w = V.dist(p[0], p[1]); val h = V.dist(p[1], p[2])
+                    val w = V.dist(p[0], p[1]) * k; val h = V.dist(p[1], p[2]) * k
                     val ang = V.angleAt(p[0], p[1], p[2])
                     big = "${Units.len(w, u)} × ${Units.len(h, u)}"
                     sub = String.format(Locale.US, "Area %s · corner %.1f°%s", Units.area(w * h, u), ang, if (abs(ang - 90) < 0.6f) " (square)" else "")
-                    parts += Part("w", w); parts += Part("ht", h); parts += Part("area", w * h); parts += Part("diag", V.dist(p[0], p[2]))
+                    parts += Part("w", w); parts += Part("ht", h); parts += Part("area", w * h); parts += Part("diag", V.dist(p[0], p[2]) * k); parts += Part("ang", ang)
                 } else sub = "Tap + on 3 corners: top left, top right, bottom right"
             }
         }
         lastParts = parts
 
         overlay.scene = Scene(
-            pts = p.map { scr(it) }, closed = closed, labels = labels, live = liveS,
+            pts = p.map { scr(it) }, closed = closed, labels = labels, live = scr(lv),
             rubber = rubber, reticleState = ret, heightLine = hline, big = big, sub = sub,
             chip = chip, banner = banner
         )
         overlay.postInvalidate()
     }
 
-    // ---------- saved ----------
+    // ---------- menu, accuracy check, saving ----------
+
+    private fun menu() {
+        Ui.sheet(this) { col, close ->
+            col.addView(Ui.title(this, "Naap"))
+            col.addView(Ui.text(this, "Measure with the camera, a photo or the level.", 14f, Ui.MUTED))
+            val grid = GridLayout(this).apply { columnCount = 2 }
+            fun tile(icon: String, name: String, hint: String, go: () -> Unit) {
+                val t = Ui.vbox(this, 16).apply {
+                    background = Ui.round(this@MainActivity, Ui.CARD, 20f)
+                    addView(Ui.text(this@MainActivity, icon, 24f, Ui.GOLD))
+                    addView(Ui.text(this@MainActivity, name, 16f, Ui.INK, true).apply { setPadding(0, Ui.dpi(this@MainActivity, 8), 0, 0) })
+                    addView(Ui.text(this@MainActivity, hint, 12.5f, Ui.MUTED))
+                    setOnClickListener { close(); go() }
+                }
+                grid.addView(t, GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED, 1f), GridLayout.spec(GridLayout.UNDEFINED, 1f)).apply {
+                    width = 0; setMargins(Ui.dpi(this@MainActivity, 5), Ui.dpi(this@MainActivity, 5), Ui.dpi(this@MainActivity, 5), Ui.dpi(this@MainActivity, 5))
+                })
+            }
+            tile("☰", "Saved", "${store.all().size} measurements") { startActivity(Intent(this, SavedActivity::class.java)) }
+            tile("▣", "Photo", "Measure from a photo with an A4 sheet") { startActivity(Intent(this, PhotoActivity::class.java)) }
+            tile("◎", "Level", "Check if a surface is flat") { startActivity(Intent(this, LevelActivity::class.java)) }
+            tile("✓", "Check accuracy", "Measure an A4 sheet and correct") { startA4Test() }
+            tile("⚙", "Settings", "Units, vibration, depth") { settings() }
+            tile("?", "Tips", "Getting exact readings") { tips() }
+            col.addView(grid, Ui.lp(top = Ui.dpi(this, 14)))
+            col.addView(Ui.text(this, "Naap ${BuildConfig.VERSION_NAME} · works offline", 12f, Ui.MUTED).apply {
+                gravity = Gravity.CENTER; setPadding(0, Ui.dpi(this@MainActivity, 14), 0, 0)
+            })
+        }
+    }
+
+    private fun startA4Test() {
+        selectMode(Mode.LENGTH)
+        jobs.add { clear(); mode = Mode.LENGTH; testA4 = true }
+        Ui.toast(this, "Lay an A4 sheet flat, then tap + on both ends of its long side (29.7 cm).")
+    }
+
+    private fun a4Result(measuredRaw: Float) {
+        val real = 0.297f
+        val shown = measuredRaw * store.cal
+        val err = (shown - real) / real * 100
+        val factor = real / measuredRaw
+        Ui.sheet(this) { col, close ->
+            col.addView(Ui.title(this, "Accuracy check"))
+            col.addView(Ui.row(this, "A4 long side", "29.7 cm", Ui.INK))
+            col.addView(Ui.row(this, "Naap measured", Units.len(shown, "cm")))
+            col.addView(Ui.row(this, "Difference", String.format(Locale.US, "%+.1f%%", err), if (abs(err) < 2) Ui.GOOD else Ui.WARN))
+            val ok = factor in 0.85f..1.15f
+            col.addView(Ui.text(this,
+                if (!ok) "That's too far off to correct. Try again in good light, with the sheet on a patterned surface, holding the phone about 40 cm above it."
+                else if (abs(err) < 1) "Naap is already accurate on this phone."
+                else "Naap can correct every reading on this phone by this amount.", 14f, Ui.MUTED).apply { setPadding(0, Ui.dpi(this@MainActivity, 8), 0, 0) })
+            val r = Ui.hbox(this)
+            r.addView(Ui.button(this, "Try again") { close(); startA4Test() }, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            if (ok && abs(err) >= 1) r.addView(Ui.button(this, "Correct readings", true) {
+                store.cal = factor.coerceIn(0.85f, 1.15f); cal = store.cal; close(); jobs.add { clear(); testA4 = false }
+                Ui.toast(this, "Readings corrected")
+            }, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = Ui.dpi(this@MainActivity, 10) })
+            else r.addView(Ui.button(this, "Done", true) { close(); jobs.add { clear(); testA4 = false } },
+                Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = Ui.dpi(this@MainActivity, 10) })
+            col.addView(r, Ui.lp(top = Ui.dpi(this, 16)))
+        }
+    }
+
+    private fun settings() {
+        Ui.sheet(this) { col, close ->
+            col.addView(Ui.title(this, "Settings"))
+            col.addView(Ui.text(this, "Units", 13f, Ui.MUTED).apply { setPadding(0, Ui.dpi(this@MainActivity, 8), 0, Ui.dpi(this@MainActivity, 6)) })
+            val ur = Ui.hbox(this)
+            Units.ALL.forEach { un ->
+                ur.addView(Ui.button(this, un, un == unit) { unit = un; store.unit = un; findViewById<TextView>(R.id.btnUnit).text = un; close(); settings() },
+                    Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = Ui.dpi(this@MainActivity, 6) })
+            }
+            col.addView(ur)
+            fun toggle(name: String, hint: String, get: () -> Boolean, set: (Boolean) -> Unit) {
+                val r = Ui.hbox(this).apply { setPadding(0, Ui.dpi(this@MainActivity, 14), 0, Ui.dpi(this@MainActivity, 4)) }
+                val left = Ui.vbox(this)
+                left.addView(Ui.text(this, name, 16f, Ui.INK, true)); left.addView(Ui.text(this, hint, 12.5f, Ui.MUTED))
+                r.addView(left, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                val sw = android.widget.Switch(this).apply { isChecked = get(); setOnCheckedChangeListener { _, v -> set(v) } }
+                r.addView(sw)
+                col.addView(r)
+            }
+            toggle("Vibrate on tap", "A small buzz when a point is set", { store.haptic }) { store.haptic = it }
+            toggle("Use depth", "Better on plain walls. Turn off if points jump.", { store.depth }) { store.depth = it; Ui.toast(this, "Takes effect when you reopen Naap") }
+            val c = store.cal
+            col.addView(Ui.row(this, "Correction", if (c == 1f) "None" else String.format(Locale.US, "%+.1f%%", (c - 1) * 100), Ui.INK))
+            if (c != 1f) col.addView(Ui.button(this, "Remove correction") { store.cal = 1f; cal = 1f; close(); Ui.toast(this, "Correction removed") }, Ui.lp(top = Ui.dpi(this, 4)))
+            col.addView(Ui.text(this, "Naap ${BuildConfig.VERSION_NAME}. Your measurements stay on this phone.", 12f, Ui.MUTED).apply { setPadding(0, Ui.dpi(this@MainActivity, 16), 0, 0) })
+        }
+    }
+
+    private fun tips() {
+        Ui.sheet(this) { col, _ ->
+            col.addView(Ui.title(this, "Getting exact readings"))
+            listOf(
+                "Start by moving the phone slowly from side to side for a few seconds, so it can map the room.",
+                "Use good light. Plain white walls and shiny floors are hard; a rug, tiles or a newspaper help.",
+                "Hold the phone 30 cm to 1.5 m from what you measure, and wait for the gold ring (Steady).",
+                "The chip shows how far away the ring is. If that number looks wrong, the point is wrong.",
+                "Run Check accuracy once with an A4 sheet, and Naap corrects every reading on this phone."
+            ).forEach { col.addView(Ui.text(this, "•  $it", 14.5f, Ui.INK).apply { setPadding(0, Ui.dpi(this@MainActivity, 6), 0, Ui.dpi(this@MainActivity, 6)) }) }
+        }
+    }
 
     private fun saveDialog(parts: List<Part>) {
-        if (parts.isEmpty()) { toast("Measure something first."); return }
-        val input = EditText(this).apply { hint = "Name (optional)"; setSingleLine() }
-        AlertDialog.Builder(this)
-            .setTitle("Save measurement")
-            .setMessage(describe(parts))
-            .setView(input)
-            .setPositiveButton("Save") { _, _ ->
-                val name = input.text.toString().ifBlank { "${mode.title} " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date()) }
-                store.add(Saved(name, System.currentTimeMillis(), parts))
-                toast("Saved")
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+        if (parts.isEmpty()) { Ui.toast(this, "Measure something first."); return }
+        val isRoom = mode == Mode.ROOM && parts.any { it.k == "wall" }
+        Ui.sheet(this) { col, close ->
+            col.addView(Ui.title(this, "Save"))
+            col.addView(Ui.text(this, Units.describe(parts.filter { it.k != "ang" || mode == Mode.BOARD }, unit), 15f, Ui.GOLD).apply { setPadding(0, 0, 0, Ui.dpi(this@MainActivity, 12)) })
+            val name = Ui.field(this, "Name, like Kitchen wall")
+            val note = Ui.field(this, "Note (optional)")
+            col.addView(name); col.addView(note, Ui.lp(top = Ui.dpi(this, 8)))
+            col.addView(Ui.button(this, "Save", true) {
+                val label = name.text.toString().ifBlank { "${mode.title} " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date()) }
+                store.add(Saved(store.newId(), label, System.currentTimeMillis(), "ar", parts, note.text.toString(), isRoom))
+                close(); Ui.toast(this, "Saved"); jobs.add { clear() }
+            }, Ui.lp(top = Ui.dpi(this, 14)))
+        }
     }
-
-    private fun describe(parts: List<Part>): String = parts.joinToString("\n") { p ->
-        val n = mapOf("len" to "Length", "area" to "Area", "per" to "Perimeter", "h" to "Height", "w" to "Width", "ht" to "Height", "diag" to "Diagonal")[p.k] ?: p.k
-        "$n: " + if (p.k == "area") Units.area(p.v, unit) else Units.len(p.v, unit)
-    }
-
-    private fun showSaved() {
-        val list = store.all()
-        if (list.isEmpty()) { toast("Nothing saved yet."); return }
-        val df = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
-        val items = list.map { "${it.label}\n${describe(it.parts).replace("\n", " · ")}\n${df.format(Date(it.t))}" }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle("Saved")
-            .setItems(items) { _, i -> share(list[i]) }
-            .setNeutralButton("Delete all") { _, _ ->
-                AlertDialog.Builder(this).setMessage("Delete all saved measurements?")
-                    .setPositiveButton("Delete") { _, _ -> store.save(emptyList()) }
-                    .setNegativeButton("Cancel", null).show()
-            }
-            .setNegativeButton("Close", null)
-            .show()
-    }
-
-    private fun share(s: Saved) {
-        val text = "${s.label}\n${describe(s.parts)}\nMeasured with Naap"
-        startActivity(android.content.Intent.createChooser(
-            android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text), "Share"))
-    }
-
-    private fun toast(t: String) = Toast.makeText(this, t, Toast.LENGTH_LONG).show()
 }
