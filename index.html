@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Naap AR tape</title>
-<meta name="claude:search" content="Naap is a phone measuring tape. On Android phones with AR it measures lengths, angles, areas, heights and whole rooms live through the camera; on any phone it measures from a photo using an A4 sheet or bank card as the scale, and it has a spirit level. Dark graphite screens with a gold tape accent, saved measurements with notes, search and export. Similar to Google Measure or an AR ruler app.">
+<meta name="claude:search" content="Naap is a phone measuring tape. On Android phones with AR it measures lengths, angles, areas, heights, boards and whole rooms live through the camera, holds on to surfaces through tracking gaps and explains why a surface was lost; on any phone it measures from a photo using an A4 sheet or bank card as the scale, and it has a spirit level. Dark graphite screens with a gold tape accent, saved measurements with notes, search, export and a paint and tile planner. Similar to Google Measure or an AR ruler app.">
 <meta name="theme-color" content="#08090b">
 <meta name="description" content="Measure walls, boards and rooms with your phone camera. Works offline.">
 <link rel="manifest" href="manifest.webmanifest">
@@ -73,7 +73,7 @@ h2 .act button{height:34px;padding:0 12px;border-radius:11px;background:var(--pa
 /* sheet */
 .scrim{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:40;display:flex;align-items:flex-end;justify-content:center;animation:fade .2s both}
 @keyframes fade{from{opacity:0}}
-.sheet{width:100%;max-width:560px;max-height:90dvh;overflow:auto;background:rgba(22,23,27,.94);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);border:1px solid var(--line2);border-bottom:0;border-radius:28px 28px 0 0;padding:10px 20px calc(env(safe-area-inset-bottom) + 20px);animation:up .28s cubic-bezier(.2,.8,.2,1) both}
+.sheet{width:100%;max-width:560px;max-height:90dvh;overflow:auto;background:#16171b;border:1px solid var(--line2);border-bottom:0;border-radius:28px 28px 0 0;padding:10px 20px calc(env(safe-area-inset-bottom) + 20px);animation:up .28s cubic-bezier(.2,.8,.2,1) both}
 @keyframes up{from{transform:translateY(40px);opacity:.4}}
 .sheet .grab{width:40px;height:4px;border-radius:2px;background:#3a3d44;margin:0 auto 12px}
 .sheet h3{margin:4px 0 10px;font-size:21px;letter-spacing:-.02em}
@@ -108,7 +108,12 @@ ol.how li{margin:5px 0}
 .artop{position:absolute;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 12px) 12px 0;display:flex;gap:8px;align-items:center}
 .artop .ibtn{background:rgba(14,15,18,.56);border-color:rgba(255,255,255,.13);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
 .artop .seg{flex:1;background:rgba(14,15,18,.56);border-color:rgba(255,255,255,.13);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
-.artop .seg button{height:38px;font-size:13px;padding:0 2px}
+.artop .seg button{height:38px;font-size:12px;padding:0 1px}
+.lost{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 128px);width:min(90vw,340px);padding:12px 16px;border-radius:20px;display:flex;gap:12px;align-items:flex-start;font-size:14px;line-height:1.35}
+.lost b{display:block;font-size:14px;color:var(--tape)}
+.lost i{flex:none;width:10px;height:10px;border-radius:50%;background:var(--tape);margin-top:5px;animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.25}}
+.chipline .hold{color:#fff;background:rgba(233,168,0,.35)}
 .readout{position:absolute;left:50%;top:calc(env(safe-area-inset-top) + 70px);transform:translateX(-50%);text-align:center;padding:10px 20px 9px;border-radius:22px;min-width:170px;max-width:92vw}
 .readout b{display:block;font-size:38px;line-height:1.05;font-weight:800;letter-spacing:-.04em;white-space:nowrap}
 .readout small{display:block;color:#d0d3d9;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -128,7 +133,7 @@ ol.how li{margin:5px 0}
 .plus svg{width:36px;height:36px}
 .plus[disabled]{background:#cfcfcf;opacity:.45}
 .plus.y{background:var(--gold)}
-.artoast{bottom:calc(env(safe-area-inset-bottom) + 132px)}
+.artoast{bottom:calc(env(safe-area-inset-bottom) + 210px)}
 .noxr{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 132px);text-align:center;color:#fff;text-shadow:0 1px 3px #000;font-size:14px}
 
 /* photo */
@@ -219,11 +224,13 @@ ol.how li{margin:5px 0}
       <button data-m="area" aria-pressed="false">Area</button>
       <button data-m="height" aria-pressed="false">Height</button>
       <button data-m="room" aria-pressed="false">Room</button>
+      <button data-m="board" aria-pressed="false">Board</button>
     </div>
-    <button class="ibtn num" id="arUnit" aria-label="Change unit" style="font-size:14px;font-weight:800;width:50px">cm</button>
+    <button class="ibtn num" id="arUnit" aria-label="Change unit" style="font-size:14px;font-weight:800;width:46px">cm</button>
   </div>
   <div class="readout glass" id="readout" hidden><b class="num" id="roMain">0</b><small class="num" id="roSub"></small></div>
   <div class="chipline" id="chips" data-ui><span class="glass num" id="chDist" hidden></span><span class="glass" id="chSteady" hidden></span></div>
+  <div class="lost glass" id="lost" hidden data-ui><i></i><span><b id="lostH">Surface lost</b><span id="lostTx"></span></span></div>
   <div class="hint glass" id="hint"><div class="ph"></div><span id="hintTx">Point at the floor, a wall or a table and move your phone slowly from side to side.</span></div>
   <div class="arbot" data-ui>
     <button class="side glass" id="arUndo" aria-label="Undo last point" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
@@ -346,7 +353,7 @@ const deg=a=>a.toFixed(1)+'°';
 const AREA_K={area:1,wall:1,floor:1},VOL_K={vol:1},ANG_K={ang:1};
 const partTx=p=>AREA_K[p.k]?area(p.v):VOL_K[p.k]?vol(p.v):ANG_K[p.k]?deg(p.v):len(p.v);
 const partTx2=p=>AREA_K[p.k]?area2(p.v):VOL_K[p.k]?vol2(p.v):ANG_K[p.k]?'':len2(p.v);
-const PARTNAME={len:'Length',total:'Total',area:'Area',per:'Perimeter',h:'Height',wall:'Wall area',vol:'Volume',ang:'Angle',floor:'Floor area'};
+const PARTNAME={len:'Length',total:'Total',area:'Area',per:'Perimeter',h:'Height',wall:'Wall area',vol:'Volume',ang:'Angle',floor:'Floor area',w:'Width',ht:'Height',diag:'Diagonal'};
 const rich=s=>{const m=/^(.*?)\s([a-z²³]+)$/i.exec(s);return m?`${esc(m[1])}<span class="u">${esc(m[2])}</span>`:esc(s)};
 
 /* ---------- toast & sheet ---------- */
@@ -378,11 +385,13 @@ function renderUnits(){
 $('units').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;P.unit=b.dataset.u;persist();renderUnits();renderSaved()});
 const fmtDate=t=>new Date(t).toLocaleString(undefined,{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
 const ICON={ar:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/></svg>',
+ board:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="13" rx="1.5"/><path d="M8 21l4-3 4 3"/></svg>',
  room:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 9l9-5 9 5v10l-9 3-9-3z"/><path d="M12 22V12l9-3M12 12L3 9"/></svg>',
  photo:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="6" width="18" height="14" rx="3"/><circle cx="12" cy="13" r="3.5"/></svg>'};
 function summary(x){
   const L=x.parts.filter(p=>p.k==='len');
   if(x.room)return area(x.parts.find(p=>p.k==='floor')?.v||0)+' · '+len(x.parts.find(p=>p.k==='h')?.v||0)+' high';
+  if(x.board)return len(x.parts.find(p=>p.k==='w')?.v||0)+' × '+len(x.parts.find(p=>p.k==='ht')?.v||0);
   if(L.length===2&&!x.parts.some(p=>p.k==='area'))return len(L[0].v)+' × '+len(L[1].v);
   const tot=x.parts.find(p=>p.k==='total');
   if(tot&&L.length>2)return len(tot.v)+' total';
@@ -395,7 +404,7 @@ function renderSaved(){
   const L=q?all.filter(x=>(x.label+' '+(x.note||'')+' '+summary(x)).toLowerCase().includes(q)):all;
   if(!all.length){$('saved').innerHTML='<div class="empty">Measurements you save show up here, with notes you can add, even with no internet.</div>';return}
   if(!L.length){$('saved').innerHTML='<div class="empty">Nothing matches that search.</div>';return}
-  $('saved').innerHTML=L.map(x=>`<button class="item card" data-id="${esc(x.id)}"><span class="ic">${x.thumb?`<img alt="" src="${esc(x.thumb)}">`:x.room?ICON.room:ICON[x.src]||ICON.ar}</span><span class="tx"><b class="num">${esc(summary(x))}</b><small>${esc(x.label)}${x.note?' · '+esc(x.note):''} · ${esc(fmtDate(x.t))}</small></span></button>`).join('');
+  $('saved').innerHTML=L.map(x=>`<button class="item card" data-id="${esc(x.id)}"><span class="ic">${x.thumb?`<img alt="" src="${esc(x.thumb)}">`:x.room?ICON.room:x.board?ICON.board:ICON[x.src]||ICON.ar}</span><span class="tx"><b class="num">${esc(summary(x))}</b><small>${esc(x.label)}${x.note?' · '+esc(x.note):''} · ${esc(fmtDate(x.t))}</small></span></button>`).join('');
 }
 $('q').addEventListener('input',renderSaved);
 $('saved').addEventListener('click',e=>{const b=e.target.closest('.item');if(b)openItem(b.dataset.id)});
@@ -409,13 +418,25 @@ function openItem(id){
    <label class="l" for="nm">Name</label><input id="nm" maxlength="60" value="${esc(x.label)}" autocomplete="off">
    <label class="l" for="nt">Note</label><textarea id="nt" maxlength="300" placeholder="For example: Grade 8 notice board, left wall">${esc(x.note||'')}</textarea>
    ${oneLen?'<div class="row"><button class="btn" id="iCal">Use this to calibrate AR</button></div>':''}
+   ${x.room?planHTML(x):''}
    <div class="row"><button class="btn r" id="iDel">Delete</button><button class="btn" id="iShare">Share</button><button class="btn y" id="iOk">Done</button></div>`,close=>{
     const keep=()=>{const v=$('nm').value.trim();if(v)x.label=v;x.note=$('nt').value.trim();persist();renderSaved()};
     $('iOk').onclick=()=>{keep();close()};
     $('iDel').onclick=()=>{store.saved=store.saved.filter(s=>s!==x);persist();renderSaved();close();toast('Deleted')};
     $('iShare').onclick=()=>{keep();shareText(itemText(x))};
     if(oneLen)$('iCal').onclick=()=>{keep();close();calibrateFrom(x)};
+    if(x.room)planWire(x);
   });
+}
+/* paint and tile planner for a saved room */
+const PL_FIELDS=[['pD','Doors',1,'door'],['pW','Windows',2,'win'],['pC','Coats of paint',2,'coats'],['pV','Paint covers (m² per litre)',10,'cov'],['pT','Floor tile size (cm)',60,'tile']];
+function planHTML(x){const v=x.plan||{};return `<h4>Plan paint and tiles</h4><div class="row" style="flex-wrap:wrap;margin-top:6px">${PL_FIELDS.map(([id,l,d,k])=>`<div style="flex:1 1 40%"><label class="l" for="${id}">${l}</label><input id="${id}" inputmode="decimal" value="${esc(v[k]??d)}"></div>`).join('')}</div><div class="parts" id="plOut"></div><p>Allows 10% extra tiles for cutting. A door counts as 1.9 m² and 0.9 m of skirting, a window as 1.5 m².</p>`}
+function planWire(x){
+  const g=k=>x.parts.find(p=>p.k===k)?.v||0,num=id=>Math.max(0,parseFloat(($(id).value||'0').replace(',','.'))||0);
+  const run=()=>{const pl={};PL_FIELDS.forEach(([id,,,k])=>pl[k]=num(id));x.plan=pl;
+    const walls=Math.max(0,g('wall')-pl.door*1.9-pl.win*1.5),litres=pl.cov?walls*pl.coats/pl.cov:0,t=pl.tile/100,tiles=t?Math.ceil(g('floor')/(t*t)*1.1):0,skirt=Math.max(0,g('per')-pl.door*0.9);
+    $('plOut').innerHTML=[['Wall area to paint',area(walls)],['Paint needed',litres.toFixed(1)+' litres'],['Floor tiles',tiles+' tiles'],['Skirting',imperial(P.unit)?(skirt/0.3048).toFixed(1)+' ft':skirt.toFixed(2)+' m']].map(([a,b])=>`<div><span>${a}</span><b class="num">${esc(b)}</b></div>`).join('')};
+  PL_FIELDS.forEach(([id])=>$(id).addEventListener('input',()=>{run();persist()}));run();
 }
 async function shareText(text){
   try{if(navigator.share){await navigator.share({title:'Naap',text});return}}catch(e){if(e.name==='AbortError')return}
@@ -489,6 +510,9 @@ function polyArea3(p){let n=[0,0,0];for(let i=0;i<p.length;i++)n=add(n,cross(p[i
 const pathLen=(p,closed)=>{let s=0;for(let i=1;i<p.length;i++)s+=dist(p[i-1],p[i]);if(closed&&p.length>2)s+=dist(p[p.length-1],p[0]);return s};
 const angleAt=(a,b,c)=>{const u=sub(a,b),v=sub(c,b),d=Math.hypot(...u)*Math.hypot(...v);return d?Math.acos(Math.max(-1,Math.min(1,dot(u,v)/d)))*180/Math.PI:0};
 const median=a=>{const s=[...a].sort((x,y)=>x-y),n=s.length;return n%2?s[(n-1)/2]:(s[n/2-1]+s[n/2])/2};
+// a 4x4 pose whose Y axis is the surface normal n, at point o (for drawing the ring)
+function frameFrom(n,o){const l=Math.hypot(...n)||1;n=mul(n,1/l);const a=Math.abs(n[1])<0.9?[0,1,0]:[1,0,0];let x=cross(a,n);x=mul(x,1/(Math.hypot(...x)||1));const z=cross(x,n);
+  return [x[0],x[1],x[2],0,n[0],n[1],n[2],0,z[0],z[1],z[2],0,o[0],o[1],o[2],1]}
 function rayHeight(b,c,d,u=[0,1,0],withGap){
   const w=sub(b,c),A=dot(u,u),B=dot(u,d),Cc=dot(d,d),D=dot(u,w),E=dot(d,w),den=A*Cc-B*B;
   if(Math.abs(den)<1e-6)return null;
@@ -509,7 +533,9 @@ async function startAR(){
   if(session)return;
   const root=$('ar');root.hidden=false;
   try{
-    session=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['hit-test','local'],optionalFeatures:['dom-overlay'],domOverlay:{root}});
+    const base={requiredFeatures:['hit-test','local'],optionalFeatures:['dom-overlay'],domOverlay:{root}};
+    try{session=await navigator.xr.requestSession('immersive-ar',{...base,optionalFeatures:['dom-overlay','depth-sensing','light-estimation'],depthSensing:{usagePreference:['cpu-optimized'],dataFormatPreference:['luminance-alpha','float32']}})}
+    catch(e){if(e.name==='NotAllowedError')throw e;session=await navigator.xr.requestSession('immersive-ar',base)}
   }catch(e){root.hidden=true;session=null;toast(/Permission|NotAllowed/i.test(e.name+e.message)?'Camera permission was refused':'AR could not start on this phone');return}
   setMode(AR.mode,true);
   $('noxr')?.remove();
@@ -524,6 +550,8 @@ async function startAR(){
     try{hitSrc=await session.requestHitTestSource({space:viewer,entityTypes:['plane','point']})}
     catch(e){hitSrc=await session.requestHitTestSource({space:viewer})}
   }catch(e){toast('AR could not start on this phone');session.end();return}
+  AR.depth=session.depthUsage==='cpu-optimized';AR.probe=null;AR.plane=null;AR.hitSeen=0;AR.camHist=[];
+  try{if(session.requestLightProbe)AR.probe=await session.requestLightProbe()}catch(e){}
   session.addEventListener('select',()=>addPoint());
   sizeCanvas();
   session.requestAnimationFrame(onFrame);
@@ -535,42 +563,50 @@ $('arClose').onclick=()=>session?.end();
 document.querySelectorAll('[data-ui]').forEach(el=>el.addEventListener('beforexrselect',e=>e.preventDefault()));
 $('readout').addEventListener('beforexrselect',e=>e.preventDefault());
 
-const MODE_TIP={length:'Tap + at the start, then at each end. Keep going to measure more sides.',area:'Tap + at each corner, then tap the first point to close.',height:'Put the ring where the object meets the floor, then tap +.',room:'Tap + at each floor corner, close it, then aim at the ceiling and tap +.'};
+const MODE_TIP={board:'Tap + on 3 corners of the board, going round it. Naap finds the 4th corner and checks it is square.',length:'Tap + at the start, then at each end. Keep going to measure more sides.',area:'Tap + at each corner, then tap the first point to close.',height:'Put the ring where the object meets the floor, then tap +.',room:'Tap + at each floor corner, close it, then aim at the ceiling and tap +.'};
 function setMode(m,quiet){AR.mode=m;[...$('arMode').children].forEach(x=>x.setAttribute('aria-pressed',x.dataset.m===m));resetMeasure();if(!quiet)toast(MODE_TIP[m],$('arToast'))}
 $('arMode').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setMode(b.dataset.m)});
 $('arUnit').onclick=()=>{const i=UNITS.findIndex(u=>u[0]===P.unit);P.unit=UNITS[(i+1)%UNITS.length][0];persist();renderUnits()};
-$('arUndo').onclick=()=>{if(AR.top!=null){AR.top=null}else if(AR.closed){AR.closed=false}else{AR.pts.pop();AR.err.pop()}tick()};
+$('arUndo').onclick=()=>{if(AR.top!=null){AR.top=null}else if(AR.closed&&AR.mode!=='board'){AR.closed=false}else{AR.closed=false;AR.pts.pop();AR.err.pop()}AR.pending=null;tick()};
 $('arAdd').onclick=()=>addPoint();
 $('arSave').onclick=saveAR;
 
-function resetMeasure(){AR.pts=[];AR.err=[];AR.closed=false;AR.top=null}
+function resetMeasure(){AR.pts=[];AR.err=[];AR.closed=false;AR.top=null;AR.pending=null}
 // average the last steady hits so a point doesn't wobble with hand shake
 function steadyPoint(now){
   const s=AR.samples.filter(x=>now-x.t<320);
   if(s.length<4)return AR.ret?.slice();
   return [0,1,2].map(i=>median(s.map(x=>x.p[i])));
 }
-const pointErr=p=>0.002+0.006*dist(p,camPos);
-function addPoint(){
+const pointErr=p=>{const d=dist(p,camPos);return AR.src==='depth'?0.006+0.015*d:AR.src==='hold'?0.004+0.008*d:0.002+0.006*d};
+const liveNow=now=>{const s=(AR.liveS||[]).filter(x=>now-x.t<300).map(x=>x.v);return s.length>=3?median(s):AR.live};
+function addPoint(force){
   if(!session)return;
   const now=performance.now(),m=AR.mode;
+  // wait a moment for a steady reading before dropping a point (up to 0.7 s)
+  const needsSurface=!(m==='height'&&AR.pts.length)&&!(m==='room'&&AR.closed)&&!AR.closed&&AR.snapIdx<0&&!AR.snapFirst;
+  if(needsSurface&&!force&&AR.ret&&!AR.steady){AR.pending={t:now};return}
   if(m==='height'){
     if(!AR.pts.length){if(!AR.ret)return;const p=steadyPoint(now);AR.pts.push(p);AR.err.push(pointErr(p));const M=AR.retM;AR.up=M&&M[5]>0.8?[M[4],M[5],M[6]]:[0,1,0]}
-    else if(AR.top==null&&AR.live!=null&&AR.live>0.01){AR.top=AR.live}
+    else if(AR.top==null&&AR.live!=null&&AR.live>0.01){AR.top=liveNow(now)}
     else return;
     tick(AR.top!=null?'done':'');return;
   }
-  if(m==='room'&&AR.closed){if(AR.top==null&&AR.live!=null&&AR.live>0.3){AR.top=AR.live;tick('done')}return}
+  if(m==='room'&&AR.closed){if(AR.top==null&&AR.live!=null&&AR.live>0.3){AR.top=liveNow(now);tick('done')}return}
   if(AR.closed||!AR.ret)return;
   if((m==='area'||m==='room')&&AR.pts.length>=3&&AR.snapFirst){AR.closed=true;tick('done');if(m==='room')toast('Now aim at the ceiling above a corner and tap +',$('arToast'));return}
   const t=AR.snapIdx>=0?AR.pts[AR.snapIdx].slice():steadyPoint(now);
   if(AR.pts.length&&dist(AR.pts[AR.pts.length-1],t)<0.004)return;
-  AR.pts.push(t);AR.err.push(pointErr(t));tick();
+  AR.pts.push(t);AR.err.push(pointErr(t));
+  if(m==='board'&&AR.pts.length===3){AR.closed=true;tick('done');return}
+  tick();
 }
+const boardD=p=>add(p[0],sub(p[2],p[1]));
 function measureNow(){
   const p=AR.pts,m=AR.mode;
   if(m==='height'){const h=AR.top??AR.live;return h!=null&&p.length?[{k:'h',v:C(h)}]:[]}
   if(m==='area'){if(p.length<3)return [];return [{k:'area',v:C(C(polyArea3(p)))},{k:'per',v:C(pathLen(p,true))}]}
+  if(m==='board'){if(p.length<3)return [];const w=C(dist(p[0],p[1])),h=C(dist(p[1],p[2]));return [{k:'w',v:w},{k:'ht',v:h},{k:'area',v:w*h},{k:'diag',v:C(dist(p[0],p[2]))},{k:'ang',v:angleAt(p[0],p[1],p[2])}]}
   if(m==='room'){if(!AR.closed||AR.top==null)return [];const fa=C(C(polyArea3(p))),per=C(pathLen(p,true)),h=C(AR.top);
     return [{k:'floor',v:fa},{k:'h',v:h},{k:'per',v:per},{k:'wall',v:per*h},{k:'vol',v:fa*h}]}
   const segs=[];for(let i=1;i<p.length;i++)segs.push(C(dist(p[i-1],p[i])));
@@ -580,9 +616,9 @@ function measureNow(){
 }
 function saveAR(){
   const parts=measureNow();if(!parts.length)return;
-  const m=AR.mode,nm={height:'Height',area:'Area',room:'Room',length:'Length'}[m],n=store.saved.filter(s=>s.src==='ar'&&s.label.startsWith(nm+' ')).length+1;
+  const m=AR.mode,nm={height:'Height',area:'Area',room:'Room',length:'Length',board:'Board'}[m],n=store.saved.filter(s=>s.src==='ar'&&s.label.startsWith(nm+' ')).length+1;
   const e=m==='length'&&AR.pts.length===2?C(Math.hypot(AR.err[0],AR.err[1])):undefined;
-  addSaved({src:'ar',label:nm+' '+n,parts,cal:P.cal,err:e,room:m==='room'||undefined});
+  addSaved({src:'ar',label:nm+' '+n,parts,cal:P.cal,err:e,room:m==='room'||undefined,board:m==='board'||undefined});
   resetMeasure();tick('done');toast('Saved. Add a name or note from the home screen.',$('arToast'));
 }
 
@@ -605,20 +641,43 @@ function onFrame(t,frame){
     return [toS(A),toS(B)]};
 
   // hit test + steadiness
+  // 1) a real hit on a detected surface, 2) keep the last surface going through short gaps, 3) the phone's depth sensor
   const hits=hitSrc?frame.getHitTestResults(hitSrc):[];
-  if(hits.length){const hp=hits[0].getPose(refSpace);if(hp){const hm=hp.transform.matrix,np=[hm[12],hm[13],hm[14]];
-    AR.ret=AR.ret&&dist(AR.ret,np)<0.25?add(mul(AR.ret,0.55),mul(np,0.45)):np;AR.retM=hm;AR.lastHit=t;
-    AR.samples.push({p:np,t});}}
+  let np=null,nm=null,src='';
+  if(hits.length){const hp=hits[0].getPose(refSpace);if(hp){nm=hp.transform.matrix;np=[nm[12],nm[13],nm[14]];src='hit';
+    AR.plane={p:np,n:[nm[4],nm[5],nm[6]],dir:fwd.slice(),t};AR.lastDist=dist(np,camPos)}}
+  let dpt=null;
+  if(AR.depth){try{const di=frame.getDepthInformation(view);if(di){const d=di.getDepthInMeters(.5,.5);if(d>0.1&&d<8)dpt=add(camPos,mul(fwd,d))}}catch(e){AR.depth=false}}
+  if(!np&&AR.plane){const pl=AR.plane,den=dot(fwd,pl.n);
+    if(Math.abs(den)>0.25){const s2=dot(sub(pl.p,camPos),pl.n)/den;
+      if(s2>0.12&&s2<6&&dot(fwd,pl.dir)>0.77&&(t-pl.t<5000||dpt)&&(!dpt||dist(dpt,camPos)>s2-0.1)){np=add(camPos,mul(fwd,s2));nm=frameFrom(pl.n,np);src='hold'}}}
+  if(!np&&dpt){np=dpt;nm=frameFrom(mul(fwd,-1),dpt);src='depth'}
+  if(np){AR.ret=AR.ret&&dist(AR.ret,np)<0.25?add(mul(AR.ret,0.55),mul(np,0.45)):np;AR.retM=nm;AR.lastHit=t;AR.src=src;AR.samples.push({p:np,t})}
   AR.samples=AR.samples.filter(x=>t-x.t<500);
-  if(t-AR.lastHit>600){AR.ret=null;AR.samples=[]}
-  if(AR.ret)AR.hitSeen=1;
+  if(t-AR.lastHit>500){AR.ret=null;AR.samples=[];AR.src=''}
+  if(src==='hit')AR.hitSeen=1;
   const recent=AR.samples.filter(x=>t-x.t<320);
   let spread=1;if(recent.length>=4){const mp=[0,1,2].map(i=>recent.reduce((s,x)=>s+x.p[i],0)/recent.length);spread=Math.max(...recent.map(x=>dist(x.p,mp)))}
-  AR.steady=!!AR.ret&&spread<0.004;
+  AR.steady=!!AR.ret&&spread<(AR.src==='depth'?0.012:0.004);
+  // camera motion and light, to explain a lost surface
+  AR.camHist.push({p:camPos,f:fwd,t});AR.camHist=AR.camHist.filter(x=>t-x.t<400);
+  let lum=null;if(AR.probe){try{const le=frame.getLightEstimate(AR.probe);if(le){const c=le.primaryLightIntensity;lum=.2126*c.x+.7152*c.y+.0722*c.z}}catch(e){}}
+  if(AR.pending&&(AR.steady||t-AR.pending.t>700||!AR.ret)){const ok=!!AR.ret;AR.pending=null;if(ok)addPoint(true)}
 
   const mode=AR.mode,p=AR.pts,raising=(mode==='height'&&p.length>0&&AR.top==null)||(mode==='room'&&AR.closed&&AR.top==null);
-  $('hint').hidden=!!AR.ret||p.length>0;
-  $('hintTx').textContent=AR.hitSeen?'Surface lost. Point at the floor or a wall again and move slowly.':'Point at the floor, a wall or a table and move your phone slowly from side to side.';
+  $('hint').hidden=AR.hitSeen||!!AR.ret||p.length>0;
+  const lostNow=!AR.ret&&(AR.hitSeen||p.length>0)&&!raising;
+  $('lost').hidden=!lostNow;
+  if(lostNow){let why='Plain surface. Aim at something with texture, like an edge, a mat or a poster, then come back.',head='Surface lost';
+    const h0=AR.camHist[0],h1=AR.camHist[AR.camHist.length-1],dt=h0&&h1?(h1.t-h0.t)/1000:0;
+    let pathM=0,pathA=0;for(let i=1;i<AR.camHist.length;i++){const u=AR.camHist[i-1],v=AR.camHist[i];pathM+=dist(u.p,v.p);pathA+=Math.acos(Math.max(-1,Math.min(1,dot(u.f,v.f))))}
+    const spd=dt>0.1?pathM/dt:0,rot=dt>0.1?pathA/dt:0;
+    if(pose.emulatedPosition){head='Tracking paused';why='Hold still and point at the room for a moment.'}
+    else if(spd>0.6||rot>1.6)why='Moving too fast. Move the phone slowly.';
+    else if(lum!=null&&lum<0.08)why='Too dark. Turn on a light or open a curtain.';
+    else if(AR.lastDist&&AR.lastDist<0.3)why='Too close. Step back to about 40 cm or more.';
+    else if(AR.plane&&Math.abs(dot(fwd,AR.plane.n))<0.25)why='Tilt the phone to face the surface more.';
+    $('lostH').textContent=head;$('lostTx').textContent=why}
 
   // snapping to existing points
   AR.snapFirst=false;AR.snapIdx=-1;AR.target=AR.ret;
@@ -635,6 +694,7 @@ function onFrame(t,frame){
       AR.live=best?best.t:null;AR.hBase=best?.b}
   }
 
+  if(AR.live!=null){AR.liveS=(AR.liveS||[]).filter(x=>t-x.t<400);AR.liveS.push({v:AR.live,t})}else AR.liveS=[];
   // draw
   ctx.clearRect(0,0,W,H);
   const Y='#ffd23f';
@@ -652,7 +712,15 @@ function onFrame(t,frame){
     const poly=AR.closed?p:[...p,AR.target||p[p.length-1]];const sp=poly.map(S);
     if(sp.every(Boolean)){ctx.fillStyle='rgba(255,210,63,.17)';ctx.beginPath();sp.forEach((q,i)=>i?ctx.lineTo(...q):ctx.moveTo(...q));ctx.closePath();ctx.fill()}
   }
-  if(mode==='height'){
+  if(mode==='board'){
+    const q=AR.closed?p:p.length===2&&AR.target?[p[0],p[1],AR.target]:p;
+    if(q.length===3){const d=boardD(q),sp=[q[0],q[1],q[2],d].map(S);
+      if(sp.every(Boolean)){ctx.fillStyle='rgba(255,210,63,.15)';ctx.beginPath();sp.forEach((z,i)=>i?ctx.lineTo(...z):ctx.moveTo(...z));ctx.closePath();ctx.fill()}
+      line(q[0],q[1],!AR.closed);line(q[1],q[2],!AR.closed);line(q[2],d,true,'rgba(255,255,255,.85)');line(d,q[0],true,'rgba(255,255,255,.85)');
+      label(q[0],q[1],len(C(dist(q[0],q[1]))));label(q[1],q[2],len(C(dist(q[1],q[2]))));angLabel(q[0],q[1],q[2]);dotAt(d)}
+    else{if(p.length===1&&AR.target){line(p[0],AR.target,true);label(p[0],AR.target,len(C(dist(p[0],AR.target))))}}
+    p.forEach(z=>dotAt(z));
+  }else if(mode==='height'){
     if(p.length){const b=p[0],h=AR.top??AR.live;
       if(h!=null){const tp=add(b,mul(AR.up,h));line(b,tp,AR.top==null);dotAt(tp);label(b,tp,len(C(h)))}
       dotAt(b)}
@@ -680,21 +748,25 @@ function onFrame(t,frame){
   // readout
   let main='',subt='';
   const p3=(mode==='area'||mode==='room')&&!AR.closed&&p.length>=3?[...p,AR.target||p[p.length-1]]:p;
-  if(mode==='height'){const h=AR.top??AR.live;if(p.length&&h!=null){main=len(C(h));subt=AR.top!=null?'Tap ✓ to save':'Aim at the top, then tap +'}else if(p.length)subt='Tilt up slowly to the top'}
+  if(mode==='board'){const q=AR.closed?p:p.length===2&&AR.target?[p[0],p[1],AR.target]:null;
+    if(q){const w=C(dist(q[0],q[1])),h=C(dist(q[1],q[2])),a=angleAt(q[0],q[1],q[2]);main=len(w).replace(/\s(mm|cm|m|in)$/,'')+' × '+len(h);subt=area(w*h)+' · diagonal '+len(C(dist(q[0],q[2])))+' · corner '+a.toFixed(1)+'°'+(Math.abs(a-90)<=1?' (square)':'')}
+    else if(p.length){main=len(C(AR.target?dist(p[0],AR.target):0));subt='Tap + on the next corner'}}
+  else if(mode==='height'){const h=AR.top??AR.live;if(p.length&&h!=null){main=len(C(h));subt=AR.top!=null?'Tap ✓ to save':'Aim at the top, then tap +'}else if(p.length)subt='Tilt up slowly to the top'}
   else if(mode==='room'&&AR.closed){const h=AR.top??AR.live,fa=C(C(polyArea3(p)));main=area(fa);
     if(h!=null){const per=C(pathLen(p,true)),hh=C(h);subt=len(hh)+' high · walls '+area(per*hh)+' · '+vol(fa*hh)}else subt='Aim at the ceiling above a corner'}
   else if((mode==='area'||mode==='room')&&p3.length>=3){main=area(C(C(polyArea3(p3))));subt=(mode==='room'?'Floor · ':'')+'Perimeter '+len(C(pathLen(p3,true)))+(AR.snapFirst?' · tap + to close':'')}
+  else if(p.length===1&&mode==='length'&&!AR.target){subt='Find the surface again to see the length'}
   else if(p.length&&mode==='length'){const all=AR.target?[...p,AR.target]:p,tot=C(pathLen(all));main=len(tot);
     const e=all.length===2?C(Math.hypot(AR.err[0]||0,pointErr(all[1]))):0;subt=[len2(tot),e?'± '+len(e):'',all.length>2?(all.length-1)+' sides':''].filter(Boolean).join(' · ')}
   else if(p.length){const all=AR.target?[...p,AR.target]:p;main=len(C(pathLen(all)));subt='Add '+(3-p.length)+' more corner'+(3-p.length>1?'s':'')}
-  $('readout').hidden=!main&&!subt;$('roMain').innerHTML=main?rich(main):'–';$('roSub').textContent=subt;
+  $('readout').hidden=!main&&!subt;$('roMain').innerHTML=main?rich(main):'–';$('roMain').style.fontSize=main.length>13?'29px':'';$('roSub').textContent=subt;
   $('chDist').hidden=!showRet;$('chSteady').hidden=!showRet;
-  if(showRet){$('chDist').textContent=len(C(dist(camPos,AR.ret)),imperial(P.unit)?'ft':'m')+' away';$('chSteady').textContent=AR.steady?'Steady':'Hold still';$('chSteady').className=AR.steady?'glass steady':'glass'}
+  if(showRet){$('chDist').textContent=len(C(dist(camPos,AR.ret)),imperial(P.unit)?'ft':'m')+' away';$('chSteady').textContent=AR.pending?'Hold still…':AR.src==='hold'?(AR.steady?'Steady · held surface':'Held surface'):AR.src==='depth'?(AR.steady?'Steady · depth':'Depth'):(AR.steady?'Steady':'Hold still');$('chSteady').className=AR.steady&&AR.src==='hit'?'glass steady':AR.src==='hold'||AR.src==='depth'?'glass hold':'glass'}
   $('chips').style.top=$('readout').hidden?'calc(env(safe-area-inset-top) + 72px)':'';
   const canAdd=mode==='height'?(!p.length?!!AR.ret:(AR.top==null&&AR.live!=null)):mode==='room'&&AR.closed?(AR.top==null&&AR.live!=null):(!AR.closed&&!!AR.ret);
   $('arAdd').disabled=!canAdd;$('arAdd').classList.toggle('y',!!AR.snapFirst||(canAdd&&AR.steady&&!raising));
   $('arUndo').disabled=!p.length;
-  $('arSave').disabled=!(mode==='height'||mode==='room'?AR.top!=null:mode==='area'?p.length>=3:p.length>=2);
+  $('arSave').disabled=!(mode==='height'||mode==='room'?AR.top!=null:mode==='area'||mode==='board'?p.length>=3:p.length>=2);
 }
 
 /* ---------- photo mode ---------- */
