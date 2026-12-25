@@ -475,7 +475,7 @@ $('bCal').onclick=()=>sheet(`<h3>Calibrate AR</h3><p>Every phone's camera is a l
   $('cGo').onclick=()=>{close();if(xrOK){AR.mode='length';startAR()}};
 });
 
-const VER='Version 1.5 · 25 Dec 2026';
+const VER='Version 1.6 · 25 Dec 2026';
 $('bSet').onclick=()=>sheet(`<h3>Settings</h3><p style="margin-top:-4px">${VER}</p>
   <div class="opt"><span>Show a second unit<small>Feet and inches beside centimetres, or the other way round</small></span><button class="sw" id="s2" aria-pressed="${P.second}" aria-label="Show a second unit"></button></div>
   <div class="opt"><span>Vibrate on each point</span><button class="sw" id="sh" aria-pressed="${P.haptic}" aria-label="Vibrate"></button></div>
@@ -536,7 +536,7 @@ async function startAR(){
   const root=$('ar');root.hidden=false;
   try{
     const base={requiredFeatures:['hit-test','local'],optionalFeatures:['dom-overlay'],domOverlay:{root}};
-    try{session=await navigator.xr.requestSession('immersive-ar',P.depth?{...base,optionalFeatures:['dom-overlay','depth-sensing','light-estimation'],depthSensing:{usagePreference:['cpu-optimized'],dataFormatPreference:['luminance-alpha','float32']}}:{...base,optionalFeatures:['dom-overlay','light-estimation']})}
+    try{session=await navigator.xr.requestSession('immersive-ar',P.depth?{...base,optionalFeatures:['dom-overlay','depth-sensing'],depthSensing:{usagePreference:['cpu-optimized'],dataFormatPreference:['luminance-alpha','float32']}}:base)}
     catch(e){if(e.name==='NotAllowedError')throw e;session=await navigator.xr.requestSession('immersive-ar',base)}
   }catch(e){root.hidden=true;session=null;toast(/Permission|NotAllowed/i.test(e.name+e.message)?'Camera permission was refused':'AR could not start on this phone');return}
   setMode(AR.mode,true);
@@ -548,15 +548,17 @@ async function startAR(){
     await gl.makeXRCompatible?.();
     session.updateRenderState({baseLayer:new XRWebGLLayer(session,gl)});
     refSpace=await session.requestReferenceSpace('local');
+    // start drawing frames straight away; surface finding is attached as soon as it is ready
+    AR.dg={frames:0,poses:0,emu:0,hitFrames:0,errs:0,lastErr:''};AR.camHist=[];AR.t0=0;AR.trackT=0;AR.hitSeen=0;AR.plane=null;
+    sizeCanvas();session.requestAnimationFrame(onFrame);
     const viewer=await session.requestReferenceSpace('viewer');
     try{hitSrc=await session.requestHitTestSource({space:viewer,entityTypes:['plane','point']});AR.hitMode='planes and points'}
     catch(e){hitSrc=await session.requestHitTestSource({space:viewer});AR.hitMode='planes only'}
   }catch(e){toast('AR could not start on this phone');session.end();return}
-  AR.dg={frames:0,poses:0,emu:0,hitFrames:0,errs:0,lastErr:''};AR.depth=session.depthUsage==='cpu-optimized';AR.probe=null;AR.plane=null;AR.hitSeen=0;AR.camHist=[];AR.t0=0;AR.trackT=0;
-  try{if(session.requestLightProbe)AR.probe=await session.requestLightProbe()}catch(e){}
+  AR.depth=session.depthUsage==='cpu-optimized';AR.probe=null;
   session.addEventListener('select',()=>addPoint());
-  sizeCanvas();
-  session.requestAnimationFrame(onFrame);
+  // if the camera sends nothing, say so instead of leaving a black screen
+  const me=session;setTimeout(()=>{if(session===me&&AR.dg.frames===0){$('hint').hidden=false;$('hintTx').textContent='AR started but the camera has not sent a picture yet. Close AR with × and try again. If it keeps happening, update Google Play Services for AR and Chrome.'}},5000);
 }
 function onEnd(){hitSrc?.cancel?.();session=null;hitSrc=null;$('ar').hidden=true;renderSaved()}
 function sizeCanvas(){const d=Math.min(devicePixelRatio||1,2);arc.width=innerWidth*d;arc.height=innerHeight*d;ctx.setTransform(d,0,0,d,0,0)}
@@ -636,7 +638,7 @@ function onFrame(t,frame){
 }
 function dgText(){const D=AR.dg,pc=n=>D.frames?Math.round(n/D.frames*100)+'%':'0%',cv=(navigator.userAgent.match(/Chrome\/([\d.]+)/)||[])[1]||'unknown';
   return [VER,'Chrome '+cv,'Features: '+((session&&session.enabledFeatures)?[...session.enabledFeatures].join(', '):'not listed'),
-    'Screen overlay: '+(session&&session.domOverlayState?session.domOverlayState.type:'none'),'Depth sensor: '+(AR.depth?'on':'off')+' · light: '+(AR.probe?'on':'off'),
+    'Screen overlay: '+(session&&session.domOverlayState?session.domOverlayState.type:'none'),'Depth sensor: '+(AR.depth?'on':'off'),
     'Frames '+D.frames+' · camera pose '+pc(D.poses)+' · tracking paused '+pc(D.emu),'Frames with a surface hit: '+D.hitFrames+' ('+pc(D.hitFrames)+')',
     'Hit test: '+(AR.hitMode||'none'),'Errors: '+D.errs+(D.lastErr?' · '+D.lastErr:'')].join('\n')}
 function frameBody(t,frame){
