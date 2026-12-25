@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Naap AR tape</title>
+<meta name="claude:search" content="Naap is a phone measuring tape. On Android phones with AR it measures lengths, areas and heights live through the camera; on any phone it measures from a photo using an A4 sheet or bank card as the scale. Dark graphite screens with a yellow tape accent, saved measurements list and unit switch. Similar to Google Measure or an AR ruler app.">
+<meta name="theme-color" content="#0b0c0e">
+<meta name="description" content="Measure walls, boards and rooms with your phone camera. Works offline.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{color-scheme:dark;--bg:#0b0c0e;--panel:#15171b;--panel2:#1c1f24;--line:#2a2d33;--ink:#f3f2ee;--mute:#9ba0a8;--tape:#ffd23f;--tape2:#f2b705;--tink:#191300;--red:#ff6b5e}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Noto Sans Devanagari",sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--tape);outline-offset:2px}
+input{font:inherit;font-size:16px;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;width:100%}
+[hidden]{display:none!important}
+.num{font-variant-numeric:tabular-nums}
+.screen{min-height:100dvh;padding:calc(env(safe-area-inset-top) + 10px) 16px calc(env(safe-area-inset-bottom) + 24px);max-width:560px;margin:0 auto}
+
+/* home */
+.top{display:flex;align-items:center;gap:10px;height:52px}
+.brand{display:flex;align-items:baseline;gap:8px;flex:1}
+.brand b{font-size:24px;letter-spacing:-.02em;font-weight:750}
+.brand span{color:var(--mute);font-size:16px}
+.ibtn{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:var(--panel);border:1px solid var(--line)}
+.ibtn svg{width:22px;height:22px}
+.hero{margin-top:10px;border-radius:24px;background:linear-gradient(160deg,#1b1d22,#111215);border:1px solid var(--line);overflow:hidden}
+.hero svg.tape{display:block;width:100%;height:auto}
+.hero .in{padding:4px 18px 18px}
+.hero h1{margin:0 0 4px;font-size:30px;line-height:1.08;letter-spacing:-.02em;font-weight:750}
+.status{display:flex;gap:8px;align-items:flex-start;color:var(--mute);font-size:14px;margin:6px 0 16px}
+.status i{flex:none;width:8px;height:8px;border-radius:50%;margin-top:7px;background:#666}
+.status.ok i{background:#4ade80}.status.no i{background:var(--tape2)}
+.cta{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:56px;border-radius:18px;background:var(--tape);color:var(--tink);font-weight:700;font-size:17px}
+.cta[disabled]{background:#2a2c31;color:#777b83}
+.cta2{display:flex;align-items:center;gap:14px;width:100%;margin-top:12px;padding:16px;border-radius:20px;background:var(--panel);border:1px solid var(--line);text-align:left}
+.cta2 .ic{flex:none;width:44px;height:44px;border-radius:14px;background:#24262b;display:grid;place-items:center;color:var(--tape)}
+.cta2 b{display:block;font-size:16px}.cta2 small{color:var(--mute);font-size:13px;line-height:1.35;display:block}
+.seg{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:3px;gap:2px}
+.seg button{flex:1;height:38px;border-radius:11px;font-size:15px;color:var(--mute);font-weight:600}
+.seg button[aria-pressed=true]{background:#2b2e34;color:var(--ink)}
+h2{font-size:15px;color:var(--mute);font-weight:600;margin:26px 2px 10px;display:flex;justify-content:space-between;align-items:center}
+.list{display:grid;gap:8px}
+.item{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;background:var(--panel);border:1px solid var(--line);text-align:left;width:100%}
+.item .ic{flex:none;width:40px;height:40px;border-radius:12px;background:#23252a;display:grid;place-items:center;color:var(--tape);overflow:hidden}
+.item .ic img{width:100%;height:100%;object-fit:cover}
+.item .tx{flex:1}
+.item b{display:block;font-size:17px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item small{display:block;color:var(--mute);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.empty{color:var(--mute);font-size:14px;padding:18px;border:1px dashed var(--line);border-radius:16px;text-align:center}
+
+/* sheet */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:40;display:flex;align-items:flex-end;justify-content:center}
+.sheet{width:100%;max-width:560px;max-height:88dvh;overflow:auto;background:#16181c;border:1px solid var(--line);border-bottom:0;border-radius:24px 24px 0 0;padding:10px 18px calc(env(safe-area-inset-bottom) + 18px)}
+.sheet .grab{width:40px;height:4px;border-radius:2px;background:#3a3d44;margin:0 auto 12px}
+.sheet h3{margin:4px 0 12px;font-size:20px}
+.sheet p{color:var(--mute);font-size:14px;margin:8px 0}
+.row{display:flex;gap:10px;margin-top:14px}
+.row>*{flex:1}
+.btn{height:48px;border-radius:14px;background:#24272d;font-weight:600;padding:0 14px}
+.btn.y{background:var(--tape);color:var(--tink)}
+.btn.r{color:var(--red)}
+.opt{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);gap:12px}
+.opt:last-child{border-bottom:0}
+.sw{width:50px;height:30px;border-radius:15px;background:#33363c;position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#bbb;transition:.2s}
+.sw[aria-pressed=true]{background:var(--tape)}.sw[aria-pressed=true]::after{left:23px;background:#191300}
+.parts{display:grid;gap:6px;margin:8px 0}
+.parts div{display:flex;justify-content:space-between;padding:10px 12px;background:var(--panel2);border-radius:12px}
+.parts span{color:var(--mute)}
+.thumb{width:100%;border-radius:14px;display:block;margin:6px 0}
+ol.how{padding-left:20px;color:var(--mute);font-size:14px;margin:6px 0}
+ol.how li{margin:4px 0}
+
+/* toast */
+.toast{position:fixed;left:50%;max-width:min(86vw,340px);width:max-content;text-align:center;bottom:calc(env(safe-area-inset-bottom) + 120px);transform:translateX(-50%);background:rgba(20,21,24,.92);border:1px solid #3a3d44;color:var(--ink);padding:10px 16px;border-radius:18px;font-size:14px;z-index:60;pointer-events:none;opacity:0;transition:opacity .2s}
+.toast.show{opacity:1}
+
+/* AR */
+#ar{position:fixed;inset:0;background:transparent;z-index:20;user-select:none;-webkit-user-select:none}
+#arc{position:absolute;inset:0;width:100%;height:100%}
+.glass{background:rgba(16,17,20,.58);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.12)}
+.artop{position:absolute;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 12px) 12px 0;display:flex;gap:8px;align-items:center}
+.artop .ibtn{background:rgba(16,17,20,.58);border-color:rgba(255,255,255,.12)}
+.artop .seg{flex:1;background:rgba(16,17,20,.58);border-color:rgba(255,255,255,.12)}
+.artop .seg button{height:38px;font-size:14px}
+.readout{position:absolute;left:50%;top:calc(env(safe-area-inset-top) + 72px);transform:translateX(-50%);text-align:center;padding:8px 18px;border-radius:20px;min-width:150px}
+.readout b{display:block;white-space:nowrap;font-size:34px;line-height:1.1;font-weight:750;letter-spacing:-.02em}
+.readout small{display:block;color:#c9ccd2;font-size:13px}
+.hint{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);width:min(84vw,320px);text-align:center;padding:18px;border-radius:22px;font-size:15px}
+.hint .ph{width:44px;height:72px;margin:0 auto 12px;border:3px solid #fff;border-radius:10px;animation:sway 2.4s ease-in-out infinite}
+@keyframes sway{0%,100%{transform:translateX(-26px) rotate(-8deg)}50%{transform:translateX(26px) rotate(8deg)}}
+.cross{position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.4);pointer-events:none}
+.arbot{position:absolute;left:0;right:0;bottom:0;padding:0 20px calc(env(safe-area-inset-bottom) + 26px);display:flex;align-items:center;justify-content:space-between}
+.arbot .side{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;font-size:12px;gap:0}
+.arbot .side svg{width:24px;height:24px}
+.arbot .side[disabled]{opacity:.35}
+.plus{width:84px;height:84px;border-radius:50%;background:#fff;color:#111;display:grid;place-items:center;box-shadow:0 0 0 5px rgba(255,255,255,.28)}
+.plus svg{width:36px;height:36px}
+.plus[disabled]{background:#c9c9c9;opacity:.5}
+.plus.y{background:var(--tape)}
+.artoast{bottom:calc(env(safe-area-inset-bottom) + 130px)}
+.noxr{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 130px);text-align:center;color:#fff;text-shadow:0 1px 3px #000;font-size:14px}
+
+/* photo */
+#photo{position:fixed;inset:0;background:#000;z-index:15;display:flex;flex-direction:column}
+.ptop{display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 10px) 12px 10px;background:var(--bg)}
+.ptop .t{flex:1;font-weight:650}
+.ptop .t small{display:block;color:var(--mute);font-weight:400;font-size:13px;line-height:1.3}
+.pwrap{flex:1;position:relative;overflow:hidden;touch-action:none}
+#pc{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#loupe{position:absolute;width:124px;height:124px;border-radius:50%;border:3px solid #fff;box-shadow:0 6px 20px rgba(0,0,0,.6);pointer-events:none;background:#000}
+.pbot{background:var(--bg);padding:12px 12px calc(env(safe-area-inset-bottom) + 14px)}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+.chip{flex:none;height:40px;padding:0 14px;border-radius:999px;background:var(--panel);border:1px solid var(--line);font-size:14px;font-weight:600;color:var(--mute)}
+.chip[aria-pressed=true]{background:var(--tape);color:var(--tink);border-color:var(--tape)}
+.tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}
+.tool{height:56px;border-radius:14px;background:var(--panel);border:1px solid var(--line);display:grid;place-items:center;font-size:12px;color:var(--ink);line-height:1.1;padding:4px}
+.tool svg{width:20px;height:20px;color:var(--tape)}
+.tool[disabled]{opacity:.35}
+.tool.y{background:var(--tape);color:var(--tink);border-color:var(--tape)}
+.tool.y svg{color:var(--tink)}
+.pick{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;color:var(--mute)}
+.pick .cta{max-width:300px;margin:16px auto 0}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<!-- HOME -->
+<main id="home" class="screen">
+  <div class="top">
+    <div class="brand"><b>Naap</b><span lang="ne">नाप</span></div>
+    <button class="ibtn" id="bSet" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+  </div>
+
+  <section class="hero">
+    <svg class="tape" id="tapeArt" viewBox="0 0 360 132" role="img" aria-label="A yellow measuring tape pulled out of its case"></svg>
+    <div class="in">
+      <h1>Measure with your camera</h1>
+      <div class="status" id="arStatus"><i></i><span>Checking whether this phone supports AR…</span></div>
+      <button class="cta" id="bAR" disabled>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/><circle cx="12" cy="12" r="3"/></svg>
+        Start AR measuring
+      </button>
+    </div>
+  </section>
+
+  <button class="cta2" id="bPhoto">
+    <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="6" width="18" height="14" rx="3"/><path d="M8 6l1.5-2.5h5L16 6"/><circle cx="12" cy="13" r="3.5"/></svg></span>
+    <span><b>Measure from a photo</b><small>Works on any phone. Put an A4 sheet or a bank card on the wall or board as the scale.</small></span>
+  </button>
+
+  <h2>Units</h2>
+  <div class="seg" id="units" role="group" aria-label="Units"></div>
+
+  <h2><span>Saved</span><span id="savedCount" class="num"></span></h2>
+  <div class="list" id="saved"></div>
+</main>
+
+<!-- AR overlay (DOM overlay root) -->
+<div id="ar" hidden>
+  <canvas id="arc"></canvas>
+  <div class="cross" id="cross"></div>
+  <div class="artop" data-ui>
+    <button class="ibtn" id="arClose" aria-label="Close AR"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <div class="seg" id="arMode" role="group" aria-label="What to measure">
+      <button data-m="length" aria-pressed="true">Length</button>
+      <button data-m="area" aria-pressed="false">Area</button>
+      <button data-m="height" aria-pressed="false">Height</button>
+    </div>
+    <button class="ibtn num" id="arUnit" aria-label="Change unit" style="font-size:14px;font-weight:700;width:52px">cm</button>
+  </div>
+  <div class="readout glass" id="readout" hidden><b class="num" id="roMain">0</b><small class="num" id="roSub"></small></div>
+  <div class="hint glass" id="hint"><div class="ph"></div><span id="hintTx">Point at the floor, a wall or a table and move your phone slowly from side to side.</span></div>
+  <div class="arbot" data-ui>
+    <button class="side glass" id="arUndo" aria-label="Undo last point" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+    <button class="plus" id="arAdd" aria-label="Add point" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button class="side glass" id="arSave" aria-label="Save measurement" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg></button>
+  </div>
+  <div class="toast artoast" id="arToast"></div>
+</div>
+
+<!-- PHOTO -->
+<div id="photo" hidden>
+  <div class="ptop">
+    <button class="ibtn" id="pBack" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div class="t"><span id="pTitle">Measure from a photo</span><small id="pSub">Choose a photo to start</small></div>
+    <button class="ibtn" id="pNew" aria-label="Choose another photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="6" width="18" height="14" rx="3"/><path d="M8 6l1.5-2.5h5L16 6"/><circle cx="12" cy="13" r="3.5"/></svg></button>
+  </div>
+  <div class="pwrap" id="pwrap">
+    <canvas id="pc"></canvas>
+    <canvas id="loupe" width="248" height="248" hidden></canvas>
+    <div class="pick" id="pPick">
+      <div>
+        <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#ffd23f" stroke-width="1.2" stroke-linejoin="round"><rect x="5" y="3" width="11" height="15.5" rx="1"/><path d="M8 7h5M8 10h5M8 13h3"/><path d="M2 21h20" stroke-dasharray="2 2"/></svg>
+        <ol class="how" style="text-align:left;max-width:300px;margin:12px auto 0">
+          <li>Stick an A4 sheet (or hold a bank card) flat on the wall, board or floor.</li>
+          <li>Take a photo from the front, with the whole sheet in view.</li>
+          <li>Line up the 4 corners, then drag lines over what you want to measure.</li>
+        </ol>
+        <button class="cta" id="pPickBtn">Choose or take a photo</button>
+      </div>
+    </div>
+  </div>
+  <div class="pbot" id="pbot" hidden>
+    <div id="pStep1">
+      <div class="chips" id="refs" role="group" aria-label="Reference size"></div>
+      <div class="tools" style="grid-template-columns:minmax(0,1fr)">
+        <button class="tool y" id="pNext" style="font-size:16px;font-weight:700">Scale is set, start measuring</button>
+      </div>
+    </div>
+    <div id="pStep2" hidden>
+      <div class="tools">
+        <button class="tool" id="pScale"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="4" width="14" height="16" rx="1"/></svg>Scale</button>
+        <button class="tool" id="pLine"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 19L19 5"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/></svg>Add line</button>
+        <button class="tool" id="pArea"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 7l12-2 2 12-13 2z"/></svg>Add area</button>
+        <button class="tool" id="pDel" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/></svg>Delete</button>
+      </div>
+      <div class="tools" style="grid-template-columns:minmax(0,1fr)">
+        <button class="tool y" id="pSave" style="font-size:16px;font-weight:700" disabled>Save measurements</button>
+      </div>
+    </div>
+  </div>
+  <input type="file" id="pFile" accept="image/*" hidden>
+</div>
+
+<div class="toast" id="toast"></div>
+<div id="sheetHost"></div>
+
+<script>
+{
+/* ---------- storage ---------- */
+const KEY='naap.v1';
+let store={prefs:{unit:'cm',second:true,haptic:true},saved:[]};
+try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s){store.prefs={...store.prefs,...s.prefs};store.saved=Array.isArray(s.saved)?s.saved:[]}}catch(e){}
+const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(store))}catch(e){
+  // quota: drop oldest thumbnails and retry once
+  store.saved.slice(20).forEach(x=>delete x.thumb);try{localStorage.setItem(KEY,JSON.stringify(store))}catch(_){}}};
+const P=store.prefs;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const buzz=()=>{if(P.haptic&&navigator.vibrate)try{navigator.vibrate(12)}catch(e){}};
+
+/* ---------- units ---------- */
+const UNITS=[['mm','mm'],['cm','cm'],['m','m'],['in','in'],['ft','ft']];
+const imperial=u=>u==='in'||u==='ft';
+const frac=i=>{let w=Math.floor(i),r=Math.round((i-w)*4);if(r===4){w++;r=0}return w+(['','¼','½','¾'][r])};
+function len(m,u=P.unit){
+  if(!isFinite(m))return '–';
+  switch(u){
+    case 'mm':return Math.round(m*1000)+' mm';
+    case 'cm':return (m*100).toFixed(1)+' cm';
+    case 'm':return m.toFixed(m<10?2:1)+' m';
+    case 'in':return (m/0.0254).toFixed(1)+' in';
+    case 'ft':{let t=Math.round(m/0.0254*4)/4,f=Math.floor(t/12),i=t-f*12;return f+'′ '+frac(i)+'″'}
+  }
+}
+const len2=m=>P.second?len(m,imperial(P.unit)?'cm':'ft'):'';
+function area(a,u=P.unit){
+  if(imperial(u))return (a/0.09290304).toFixed(a<9.29?2:1)+' ft²';
+  if(u==='mm'||u==='cm'){if(a<0.1)return (a*1e4).toFixed(0)+' cm²'}
+  return a.toFixed(a<10?2:1)+' m²';
+}
+const area2=a=>P.second?area(a,imperial(P.unit)?'m':'ft'):'';
+const partTx=p=>p.k==='area'?area(p.v):len(p.v);
+const PARTNAME={len:'Length',total:'Total',area:'Area',per:'Perimeter',h:'Height'};
+
+/* ---------- toast & sheet ---------- */
+let tt;function toast(msg,el=$('toast')){el.textContent=msg;el.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>el.classList.remove('show'),1800)}
+function sheet(html,onMount){
+  const host=$('sheetHost');host.innerHTML='<div class="scrim" id="scrim"><div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>'+html+'</div></div>';
+  const close=()=>{host.innerHTML=''};
+  $('scrim').addEventListener('click',e=>{if(e.target.id==='scrim')close()});
+  onMount&&onMount(close);
+  return close;
+}
+
+/* ---------- home ---------- */
+function drawTape(){
+  const s=$('tapeArt');let t='';
+  t+='<defs><linearGradient id="tg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe066"/><stop offset="1" stop-color="#f2b705"/></linearGradient><linearGradient id="cg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a3d44"/><stop offset="1" stop-color="#16171a"/></linearGradient></defs>';
+  t+='<rect x="70" y="58" width="300" height="40" fill="url(#tg)"/>';
+  for(let i=0;i<=48;i++){const x=88+i*6,big=i%10===0,mid=i%5===0;t+=`<rect x="${x-.6}" y="58" width="1.2" height="${big?18:mid?12:7}" fill="#191300"/>`;if(big)t+=`<text x="${x+3}" y="92" font-size="11" font-weight="700" fill="#191300" font-family="system-ui,Roboto,sans-serif">${i/10*10}</text>`}
+  t+='<rect x="70" y="58" width="300" height="2" fill="#fff" opacity=".35"/>';
+  t+='<rect x="22" y="22" width="92" height="92" rx="26" fill="url(#cg)" stroke="#4a4d55"/><circle cx="68" cy="68" r="24" fill="#0b0c0e" stroke="#ffd23f" stroke-width="3"/><circle cx="68" cy="68" r="6" fill="#ffd23f"/>';
+  t+='<rect x="108" y="52" width="10" height="52" rx="3" fill="#ffd23f"/>';
+  s.innerHTML=t;
+}
+function renderUnits(){
+  $('units').innerHTML=UNITS.map(([k,l])=>`<button data-u="${k}" aria-pressed="${P.unit===k}">${l}</button>`).join('');
+  $('arUnit').textContent=UNITS.find(u=>u[0]===P.unit)[1];
+}
+$('units').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;P.unit=b.dataset.u;persist();renderUnits();renderSaved()});
+const fmtDate=t=>new Date(t).toLocaleString(undefined,{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
+const ICON={ar:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/></svg>',
+ photo:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="6" width="18" height="14" rx="3"/><circle cx="12" cy="13" r="3.5"/></svg>'};
+function summary(x){const L=x.parts.filter(p=>p.k==='len');if(L.length===2&&x.parts.length<=3)return len(L[0].v)+' × '+len(L[1].v);
+  return x.parts.filter(p=>p.k!=='per'&&!(p.k==='total')).slice(0,2).map(partTx).join(' · ')+(x.parts.some(p=>p.k==='total')&&L.length>2?' · total '+len(x.parts.find(p=>p.k==='total').v):'')}
+function renderSaved(){
+  const L=store.saved;$('savedCount').textContent=L.length?L.length:'';
+  if(!L.length){$('saved').innerHTML='<div class="empty">Measurements you save show up here, even with no internet.</div>';return}
+  $('saved').innerHTML=L.map(x=>`<button class="item" data-id="${esc(x.id)}"><span class="ic">${x.thumb?`<img alt="" src="${esc(x.thumb)}">`:ICON[x.src]||ICON.ar}</span><span class="tx"><b class="num">${esc(summary(x))}</b><small>${esc(x.label)} · ${esc(fmtDate(x.t))}</small></span></button>`).join('');
+}
+$('saved').addEventListener('click',e=>{const b=e.target.closest('.item');if(b)openItem(b.dataset.id)});
+function openItem(id){
+  const x=store.saved.find(s=>s.id===id);if(!x)return;
+  const text=()=>x.label+': '+x.parts.map(p=>PARTNAME[p.k]+' '+partTx(p)).join(', ');
+  sheet(`<h3>${esc(x.label)}</h3>${x.thumb?`<img class="thumb" alt="Saved photo with measurements" src="${esc(x.thumb)}">`:''}
+   <div class="parts">${x.parts.map(p=>`<div><span>${PARTNAME[p.k]}</span><b class="num">${esc(partTx(p))}${(p.k==='area'?area2(p.v):len2(p.v))?` <span>· ${esc(p.k==='area'?area2(p.v):len2(p.v))}</span>`:''}</b></div>`).join('')}</div>
+   <p>${x.src==='photo'?'Measured from a photo':'Measured in AR'} · ${esc(fmtDate(x.t))}</p>
+   <label for="nm" style="font-size:14px;color:var(--mute)">Name</label><input id="nm" maxlength="60" value="${esc(x.label)}" autocomplete="off">
+   <div class="row"><button class="btn r" id="iDel">Delete</button><button class="btn" id="iCopy">Copy</button><button class="btn y" id="iOk">Done</button></div>`,close=>{
+    $('iOk').onclick=()=>{const v=$('nm').value.trim();if(v)x.label=v;persist();renderSaved();close()};
+    $('iDel').onclick=()=>{store.saved=store.saved.filter(s=>s!==x);persist();renderSaved();close();toast('Deleted')};
+    $('iCopy').onclick=async()=>{try{await navigator.clipboard.writeText(text());toast('Copied')}catch(e){toast('Copy is blocked here')}};
+  });
+}
+function addSaved(item){store.saved.unshift({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),t:Date.now(),...item});if(store.saved.length>200)store.saved.length=200;persist();renderSaved()}
+
+$('bSet').onclick=()=>sheet(`<h3>Settings</h3>
+  <div class="opt"><span>Show a second unit<br><small style="color:var(--mute)">Feet and inches beside centimetres, or the other way round</small></span><button class="sw" id="s2" aria-pressed="${P.second}" aria-label="Show a second unit"></button></div>
+  <div class="opt"><span>Vibrate when a point is added</span><button class="sw" id="sh" aria-pressed="${P.haptic}" aria-label="Vibrate"></button></div>
+  <h3 style="margin-top:20px">How it works</h3>
+  <ol class="how"><li><b>AR measuring</b> uses Chrome on Android phones that support Google Play Services for AR. It finds floors, walls and tables, and you tap to drop points. Expect about 1 to 2 cm of error per metre.</li>
+  <li><b>Photo measuring</b> works on any phone. An A4 sheet (21 × 29.7 cm) or a bank card (8.56 × 5.4 cm) in the photo sets the scale. Only things on the same flat surface as the sheet measure correctly.</li>
+  <li>Everything stays on this phone and works offline once the app has opened once.</li></ol>
+  <div class="row"><button class="btn y" id="sOk">Done</button></div>`,close=>{
+  $('s2').onclick=e=>{P.second=!P.second;e.currentTarget.setAttribute('aria-pressed',P.second);persist();renderSaved()};
+  $('sh').onclick=e=>{P.haptic=!P.haptic;e.currentTarget.setAttribute('aria-pressed',P.haptic);persist()};
+  $('sOk').onclick=close;
+});
+
+/* ---------- AR support check ---------- */
+let xrOK=false;
+async function checkAR(){
+  const st=$('arStatus'),say=(cls,msg)=>{st.className='status '+cls;st.querySelector('span').textContent=msg};
+  if(!window.isSecureContext){say('no','AR needs the app opened from a secure (https) address. Photo measuring still works.');return}
+  if(!navigator.xr){say('no',/Android/i.test(navigator.userAgent)?'This browser has no AR. Open the app in Chrome. Photo measuring still works.':'AR works in Chrome on Android phones. Photo measuring works here.');return}
+  try{xrOK=await navigator.xr.isSessionSupported('immersive-ar')}catch(e){xrOK=false}
+  if(xrOK){say('ok','AR is ready on this phone.');$('bAR').disabled=false}
+  else say('no',window.top!==window?'AR can\'t start inside this preview window. Photo measuring still works.':'This phone or browser can\'t do AR. Check that Google Play Services for AR is installed. Photo measuring still works.');
+}
+
+/* ---------- vector helpers ---------- */
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],mul=(a,s)=>[a[0]*s,a[1]*s,a[2]*s];
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+function m4mul(a,b){const o=new Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s}return o}
+function polyArea3(p){let n=[0,0,0];for(let i=0;i<p.length;i++)n=add(n,cross(p[i],p[(i+1)%p.length]));return Math.hypot(...n)/2}
+const pathLen=(p,closed)=>{let s=0;for(let i=1;i<p.length;i++)s+=dist(p[i-1],p[i]);if(closed&&p.length>2)s+=dist(p[p.length-1],p[0]);return s};
+// height of a vertical line at base b that the camera ray (c, d) passes closest to; y is up in WebXR spaces
+function rayHeight(b,c,d,u=[0,1,0]){
+  const w=sub(b,c),A=dot(u,u),B=dot(u,d),C=dot(d,d),D=dot(u,w),E=dot(d,w),den=A*C-B*B;
+  if(Math.abs(den)<1e-6)return null;
+  const t=(B*E-C*D)/den,s=(A*E-B*D)/den;
+  return s>0?t:null;
+}
+
+/* ---------- AR session ---------- */
+const AR={mode:'length',pts:[],closed:false,top:null,reticle:null,ret:null,hitSeen:0,live:null,lastHit:0};
+const arc=$('arc'),ctx=arc.getContext('2d');
+let session=null,refSpace=null,hitSrc=null,gl=null;
+
+$('bAR').onclick=startAR;
+async function startAR(){
+  if(session)return;
+  const root=$('ar');root.hidden=false;
+  try{
+    session=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['hit-test','local'],optionalFeatures:['dom-overlay'],domOverlay:{root}});
+  }catch(e){root.hidden=true;session=null;toast(/Permission|NotAllowed/i.test(e.name+e.message)?'Camera permission was refused':'AR could not start on this phone');return}
+  resetMeasure();
+  $('noxr')?.remove();
+  if(!session.domOverlayState){const n=document.createElement('div');n.id='noxr';n.className='noxr';n.textContent='Tap the screen to add a point';root.append(n)}
+  session.addEventListener('end',onEnd);
+  try{
+    const glc=document.createElement('canvas');gl=glc.getContext('webgl',{xrCompatible:true,alpha:true,antialias:false});
+    await gl.makeXRCompatible?.();
+    session.updateRenderState({baseLayer:new XRWebGLLayer(session,gl)});
+    refSpace=await session.requestReferenceSpace('local');
+    const viewer=await session.requestReferenceSpace('viewer');
+    hitSrc=await session.requestHitTestSource({space:viewer});
+  }catch(e){toast('AR could not start on this phone');session.end();return}
+  session.addEventListener('select',()=>addPoint());
+  sizeCanvas();
+  session.requestAnimationFrame(onFrame);
+}
+function onEnd(){hitSrc?.cancel?.();session=null;hitSrc=null;$('ar').hidden=true;renderSaved()}
+function sizeCanvas(){const d=Math.min(devicePixelRatio||1,2);arc.width=innerWidth*d;arc.height=innerHeight*d;ctx.setTransform(d,0,0,d,0,0)}
+addEventListener('resize',()=>session&&sizeCanvas());
+$('arClose').onclick=()=>session?.end();
+// keep taps on buttons from also dropping a point
+document.querySelectorAll('[data-ui]').forEach(el=>el.addEventListener('beforexrselect',e=>e.preventDefault()));
+$('readout').addEventListener('beforexrselect',e=>e.preventDefault());
+
+$('arMode').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;AR.mode=b.dataset.m;[...$('arMode').children].forEach(x=>x.setAttribute('aria-pressed',x===b));resetMeasure();
+  toast(AR.mode==='height'?'Put the circle where the object meets the floor, then tap +':AR.mode==='area'?'Tap + at each corner, then tap the first point to close':'Tap + at the start, then at the end',$('arToast'))});
+$('arUnit').onclick=()=>{const i=UNITS.findIndex(u=>u[0]===P.unit);P.unit=UNITS[(i+1)%UNITS.length][0];persist();renderUnits()};
+$('arUndo').onclick=()=>{if(AR.top){AR.top=null}else if(AR.closed){AR.closed=false}else AR.pts.pop();buzz()};
+$('arAdd').onclick=()=>addPoint();
+$('arSave').onclick=saveAR;
+
+function resetMeasure(){AR.pts=[];AR.closed=false;AR.top=null}
+function addPoint(){
+  if(!session)return;
+  if(AR.mode==='height'){
+    if(!AR.pts.length){if(!AR.ret)return;AR.pts.push(AR.ret.slice());const m=AR.retM;AR.up=m&&m[5]>0.8?[m[4],m[5],m[6]]:[0,1,0]}
+    else if(!AR.top&&AR.live!=null&&AR.live>0.01){AR.top=AR.live}
+    else return;
+    buzz();return;
+  }
+  if(AR.closed||!AR.ret)return;
+  const t=AR.target;
+  if(AR.mode==='area'&&AR.pts.length>=3&&AR.snapFirst){AR.closed=true;buzz();return}
+  if(AR.pts.length&&dist(AR.pts[AR.pts.length-1],t)<0.005)return;
+  AR.pts.push(t.slice());buzz();
+}
+function measureNow(){ // returns parts for save + readout
+  const p=AR.pts;
+  if(AR.mode==='height'){const h=AR.top??AR.live;return h!=null&&p.length?[{k:'h',v:h}]:[]}
+  if(AR.mode==='area'){
+    if(p.length<3)return [];
+    return [{k:'area',v:polyArea3(p)},{k:'per',v:pathLen(p,true)}];
+  }
+  const segs=[];for(let i=1;i<p.length;i++)segs.push(dist(p[i-1],p[i]));
+  const out=segs.map(v=>({k:'len',v}));if(segs.length>1)out.push({k:'total',v:segs.reduce((a,b)=>a+b,0)});return out;
+}
+function saveAR(){
+  const parts=measureNow();if(!parts.length)return;
+  const nm=AR.mode==='height'?'Height':AR.mode==='area'?'Area':'Length',n=store.saved.filter(s=>s.src==='ar'&&s.label.startsWith(nm+' ')).length+1;
+  addSaved({src:'ar',label:nm+' '+n,parts});
+  resetMeasure();buzz();toast('Saved. Rename it later from the home screen.',$('arToast'));
+}
+
+function onFrame(t,frame){
+  if(!session)return;
+  session.requestAnimationFrame(onFrame);
+  const pose=frame.getViewerPose(refSpace);
+  const layer=session.renderState.baseLayer;
+  gl.bindFramebuffer(gl.FRAMEBUFFER,layer.framebuffer);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
+  if(!pose)return;
+  const view=pose.views[0];
+  const PV=m4mul(view.projectionMatrix,view.transform.inverse.matrix);
+  const W=innerWidth,H=innerHeight;
+  const proj=p=>{const x=PV[0]*p[0]+PV[4]*p[1]+PV[8]*p[2]+PV[12],y=PV[1]*p[0]+PV[5]*p[1]+PV[9]*p[2]+PV[13],w=PV[3]*p[0]+PV[7]*p[1]+PV[11]*p[2]+PV[15];return {x,y,w}};
+  const toS=c=>[(c.x/c.w*.5+.5)*W,(1-(c.y/c.w*.5+.5))*H];
+  const S=p=>{const c=proj(p);return c.w>0.01?toS(c):null};
+  const seg=(a,b)=>{let A=proj(a),B=proj(b);const n=0.01;if(A.w<n&&B.w<n)return null;
+    if(A.w<n||B.w<n){const k=(n-A.w)/(B.w-A.w),C={x:A.x+(B.x-A.x)*k,y:A.y+(B.y-A.y)*k,w:n};if(A.w<n)A=C;else B=C}
+    return [toS(A),toS(B)]};
+
+  // hit test
+  const hits=hitSrc?frame.getHitTestResults(hitSrc):[];
+  let hm=null;
+  if(hits.length){const hp=hits[0].getPose(refSpace);if(hp){hm=hp.transform.matrix;const np=[hm[12],hm[13],hm[14]];
+    AR.ret=AR.ret&&dist(AR.ret,np)<0.25?add(mul(AR.ret,0.6),mul(np,0.4)):np;AR.retM=hm;AR.lastHit=t}}
+  if(t-AR.lastHit>600){AR.ret=null}
+  if(AR.ret&&!AR.hitSeen){AR.hitSeen=1}
+  $('hint').hidden=!!AR.ret||AR.pts.length>0;
+  $('hintTx').textContent=AR.hitSeen?'Surface lost. Point at the floor or a wall again and move slowly.':'Point at the floor, a wall or a table and move your phone slowly from side to side.';
+
+  // snapping
+  AR.snapFirst=false;AR.target=AR.ret;
+  if(AR.ret&&AR.mode!=='height'){
+    const rs=S(AR.ret);
+    if(rs)for(let i=0;i<AR.pts.length;i++){const q=S(AR.pts[i]);if(q&&Math.hypot(q[0]-rs[0],q[1]-rs[1])<26){AR.target=AR.pts[i];if(i===0&&AR.mode==='area'&&AR.pts.length>=3)AR.snapFirst=true;break}}
+  }
+  // live height
+  AR.live=null;
+  if(AR.mode==='height'&&AR.pts.length&&!AR.top){
+    const m=pose.transform.matrix,c=[m[12],m[13],m[14]],d=[-m[8],-m[9],-m[10]];
+    const h=rayHeight(AR.pts[0],c,d,AR.up);AR.live=h!=null&&h>0&&h<20?h:null;
+  }
+
+  // draw
+  ctx.clearRect(0,0,W,H);
+  const Y='#ffd23f';
+  const line=(a,b,dash)=>{const s=seg(a,b);if(!s)return;ctx.setLineDash(dash?[8,7]:[]);ctx.lineCap='round';
+    ctx.strokeStyle='rgba(0,0,0,.45)';ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(...s[0]);ctx.lineTo(...s[1]);ctx.stroke();
+    ctx.strokeStyle=dash?'#fff':Y;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(...s[0]);ctx.lineTo(...s[1]);ctx.stroke();ctx.setLineDash([])};
+  const dotAt=(p,first)=>{const s=S(p);if(!s)return;ctx.beginPath();ctx.arc(s[0],s[1],first&&AR.snapFirst?11:7,0,7);ctx.fillStyle='#fff';ctx.fill();ctx.lineWidth=3;ctx.strokeStyle=Y;ctx.stroke()};
+  const label=(a,b,txt)=>{const s=seg(a,b);if(!s)return;const x=(s[0][0]+s[1][0])/2,y=(s[0][1]+s[1][1])/2;
+    ctx.font='700 15px system-ui,Roboto,sans-serif';const w=ctx.measureText(txt).width+20;
+    ctx.fillStyle='rgba(16,17,20,.82)';ctx.beginPath();ctx.roundRect(x-w/2,y-15,w,30,15);ctx.fill();ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(txt,x,y+1)};
+
+  const p=AR.pts,mode=AR.mode;
+  if(mode==='area'&&p.length>=3){ // fill
+    const poly=AR.closed?p:[...p,AR.target||p[p.length-1]];const sp=poly.map(S);
+    if(sp.every(Boolean)){ctx.fillStyle='rgba(255,210,63,.18)';ctx.beginPath();sp.forEach((q,i)=>i?ctx.lineTo(...q):ctx.moveTo(...q));ctx.closePath();ctx.fill()}
+  }
+  if(mode==='height'){
+    if(p.length){const b=p[0],h=AR.top??AR.live;
+      if(h!=null){const tp=add(b,mul(AR.up||[0,1,0],h));line(b,tp,!AR.top);dotAt(tp);label(b,tp,len(h))}
+      dotAt(b)}
+  }else{
+    for(let i=1;i<p.length;i++){line(p[i-1],p[i]);label(p[i-1],p[i],len(dist(p[i-1],p[i])))}
+    if(AR.closed){line(p[p.length-1],p[0]);label(p[p.length-1],p[0],len(dist(p[p.length-1],p[0])))}
+    else if(p.length&&AR.target){const last=p[p.length-1];line(last,AR.target,true);label(last,AR.target,len(dist(last,AR.target)))}
+    p.forEach((q,i)=>dotAt(q,i===0));
+  }
+  // reticle
+  const showRet=AR.ret&&!(mode==='height'&&p.length)&&!AR.closed;
+  if(showRet){
+    const m=AR.retM,X=[m[0],m[1],m[2]],Z=[m[8],m[9],m[10]],c=AR.target||AR.ret,r=0.05;
+    ctx.beginPath();let ok=true;
+    for(let k=0;k<=32;k++){const a=k/32*Math.PI*2,q=S(add(c,add(mul(X,Math.cos(a)*r),mul(Z,Math.sin(a)*r))));if(!q){ok=false;break}k?ctx.lineTo(...q):ctx.moveTo(...q)}
+    if(ok){ctx.strokeStyle='rgba(0,0,0,.35)';ctx.lineWidth=5;ctx.stroke();ctx.strokeStyle='#fff';ctx.lineWidth=2.5;ctx.stroke()}
+    const cs=S(c);if(cs){ctx.beginPath();ctx.arc(cs[0],cs[1],3.5,0,7);ctx.fillStyle=Y;ctx.fill()}
+  }
+  $('cross').hidden=!(mode==='height'&&p.length&&!AR.top);
+
+  // readout + buttons
+  let main='',subt='';
+  if(mode==='height'){const h=AR.top??AR.live;if(p.length&&h!=null){main=len(h);subt=AR.top?'Tap ✓ to save':'Aim at the top, then tap +'}else if(p.length){subt='Tilt up slowly to the top'}}
+  else if(mode==='area'&&p.length>=3){const poly=AR.closed?p:[...p,AR.target||p[p.length-1]];const a=polyArea3(poly);main=area(a);subt='Perimeter '+len(pathLen(poly,true))+(AR.closed?'':(AR.snapFirst?' · tap + to close':''))}
+  else if(p.length&&mode!=='area'){const all=AR.target?[...p,AR.target]:p;const tot=pathLen(all);main=len(tot);subt=(len2(tot)||'')+(all.length>2?(len2(tot)?' · ':'')+'total of '+(all.length-1)+' parts':'')}
+  else if(mode==='area'&&p.length){const all=AR.target?[...p,AR.target]:p;main=len(pathLen(all));subt='Add '+(3-p.length)+' more corner'+(3-p.length>1?'s':'')}
+  $('readout').hidden=!main&&!subt;$('roMain').textContent=main||'–';$('roSub').textContent=subt||'';
+  const canAdd=mode==='height'?(!p.length?!!AR.ret:(!AR.top&&AR.live!=null)):(!AR.closed&&!!AR.ret);
+  $('arAdd').disabled=!canAdd;$('arAdd').classList.toggle('y',!!AR.snapFirst);
+  $('arUndo').disabled=!p.length;
+  $('arSave').disabled=!(mode==='height'?AR.top:mode==='area'?p.length>=3:p.length>=2);
+}
+
+/* ---------- photo mode ---------- */
+const REFS=[{id:'a4',name:'A4 sheet',w:.297,h:.21},{id:'card',name:'Bank card',w:.0856,h:.05398},{id:'a5',name:'A5 sheet',w:.21,h:.148},{id:'custom',name:'Custom size'}];
+const PH={img:null,iw:0,ih:0,ref:'a4',custom:{w:.3,h:.2},quad:null,items:[],sel:-1,drag:null,step:1,H:null};
+const pc=$('pc'),pctx=pc.getContext('2d'),lp=$('loupe'),lctx=lp.getContext('2d');
+let V={s:1,ox:0,oy:0};
+$('bPhoto').onclick=()=>{$('photo').hidden=false;$('home').hidden=true;if(!PH.img)setTimeout(()=>{},0);sizePC()};
+$('pBack').onclick=()=>{$('photo').hidden=true;$('home').hidden=false};
+$('pPickBtn').onclick=$('pNew').onclick=()=>$('pFile').click();
+$('pFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const bmp=await createImageBitmap(f,{imageOrientation:'from-image'});
+    const k=Math.min(1,2400/Math.max(bmp.width,bmp.height)),c=document.createElement('canvas');c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);
+    c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);bmp.close?.();
+    PH.img=c;PH.iw=c.width;PH.ih=c.height;
+    // start with a portrait A4-shaped box in the middle of the photo
+    const cx=PH.iw/2,cy=PH.ih/2,qh=Math.min(PH.iw,PH.ih)*.22,qw=qh/1.414;
+    PH.quad=[[cx-qw,cy-qh],[cx+qw,cy-qh],[cx+qw,cy+qh],[cx-qw,cy+qh]];
+    PH.items=[];PH.sel=-1;setStep(1);$('pPick').hidden=true;$('pbot').hidden=false;sizePC();
+  }catch(err){toast('That photo could not be opened')}
+};
+function setStep(n){PH.step=n;$('pStep1').hidden=n!==1;$('pStep2').hidden=n!==2;
+  $('pTitle').textContent=n===1?'Step 1 · Set the scale':'Step 2 · Measure';
+  $('pSub').textContent=n===1?'Drag the 4 corners onto the sheet. Pinch to zoom in.':'Drag the points. Pinch to zoom in.';
+  if(n===2)solveH();renderRefs();drawP();updP()}
+function renderRefs(){$('refs').innerHTML=REFS.map(r=>`<button class="chip" data-r="${r.id}" aria-pressed="${PH.ref===r.id}">${r.id==='custom'&&PH.ref==='custom'?esc((PH.custom.w*100).toFixed(1)+' × '+(PH.custom.h*100).toFixed(1)+' cm'):r.name}</button>`).join('')}
+$('refs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.r==='custom'){sheet(`<h3>Size of your reference</h3><p>Measure something flat and rectangular in the photo with a real tape, then type its size.</p>
+    <div class="row"><div><label for="cw" style="font-size:14px;color:var(--mute)">Width (cm)</label><input id="cw" inputmode="decimal" value="${(PH.custom.w*100).toFixed(1)}"></div><div><label for="ch" style="font-size:14px;color:var(--mute)">Height (cm)</label><input id="ch" inputmode="decimal" value="${(PH.custom.h*100).toFixed(1)}"></div></div>
+    <div class="row"><button class="btn y" id="cOk">Use this size</button></div>`,close=>{$('cOk').onclick=()=>{const w=parseFloat($('cw').value.replace(',','.')),h=parseFloat($('ch').value.replace(',','.'));if(w>0&&h>0){PH.custom={w:w/100,h:h/100};PH.ref='custom';renderRefs();close()}else toast('Type both sizes in cm')}})}
+  else{PH.ref=b.dataset.r;renderRefs()}});
+$('pNext').onclick=()=>{orderQuad();if(!quadOK()){toast('The 4 corners cross over. Drag them to the sheet\'s corners.');return}setStep(2);if(!PH.items.length)addItem('line')};
+$('pScale').onclick=()=>setStep(1);
+$('pLine').onclick=()=>addItem('line');$('pArea').onclick=()=>addItem('area');
+$('pDel').onclick=()=>{if(PH.sel<0)return;PH.items.splice(PH.sel,1);PH.sel=-1;drawP();updP()};
+$('pSave').onclick=savePhoto;
+
+function sizePC(){const r=$('pwrap').getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);pc.width=r.width*d;pc.height=r.height*d;pctx.setTransform(d,0,0,d,0,0);
+  if(PH.img){const s=Math.min(r.width/PH.iw,r.height/PH.ih);V={s,ox:(r.width-PH.iw*s)/2,oy:(r.height-PH.ih*s)/2}}drawP()}
+addEventListener('resize',()=>{if(!$('photo').hidden)sizePC()});
+const toC=p=>[p[0]*V.s+V.ox,p[1]*V.s+V.oy],toI=p=>[(p[0]-V.ox)/V.s,(p[1]-V.oy)/V.s];
+
+function refSize(){const r=PH.ref==='custom'?PH.custom:REFS.find(x=>x.id===PH.ref);const L=Math.max(r.w,r.h),S=Math.min(r.w,r.h);
+  const q=PH.quad,e=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);const horiz=e(q[0],q[1])+e(q[3],q[2]),vert=e(q[1],q[2])+e(q[0],q[3]);
+  return horiz>=vert?[L,S]:[S,L]}
+function solve(A,b){const n=b.length;for(let i=0;i<n;i++){let m=i;for(let r=i+1;r<n;r++)if(Math.abs(A[r][i])>Math.abs(A[m][i]))m=r;[A[i],A[m]]=[A[m],A[i]];[b[i],b[m]]=[b[m],b[i]];
+  if(Math.abs(A[i][i])<1e-12)return null;for(let r=0;r<n;r++)if(r!==i){const f=A[r][i]/A[i][i];for(let c=i;c<n;c++)A[r][c]-=f*A[i][c];b[r]-=f*b[i]}}return b.map((v,i)=>v/A[i][i])}
+function homography(src,dst){const A=[],b=[];for(let i=0;i<4;i++){const[x,y]=src[i],[u,v]=dst[i];A.push([x,y,1,0,0,0,-u*x,-u*y]);b.push(u);A.push([0,0,0,x,y,1,-v*x,-v*y]);b.push(v)}const h=solve(A,b);return h&&[...h,1]}
+const applyH=(h,p)=>{const w=h[6]*p[0]+h[7]*p[1]+h[8];return [(h[0]*p[0]+h[1]*p[1]+h[2])/w,(h[3]*p[0]+h[4]*p[1]+h[5])/w]};
+function quadOK(){const q=PH.quad;let s=0;for(let i=0;i<4;i++){const a=q[i],b=q[(i+1)%4],c=q[(i+2)%4];const z=(b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0]);if(!s)s=Math.sign(z);else if(Math.sign(z)!==s)return false}return true}
+function orderQuad(){ // sort corners into TL,TR,BR,BL so a dragged-around quad still works
+  const q=PH.quad,cx=q.reduce((a,p)=>a+p[0],0)/4,cy=q.reduce((a,p)=>a+p[1],0)/4;
+  const s=[...q].sort((a,b)=>Math.atan2(a[1]-cy,a[0]-cx)-Math.atan2(b[1]-cy,b[0]-cx)); // from left going clockwise on screen
+  let tl=0;for(let i=1;i<4;i++)if(s[i][0]+s[i][1]<s[tl][0]+s[tl][1])tl=i;
+  PH.quad=[0,1,2,3].map(k=>s[(tl+k)%4]);
+}
+function solveH(){orderQuad();const[W,Hh]=refSize();PH.H=homography(PH.quad,[[0,0],[W,0],[W,Hh],[0,Hh]])}
+const planeD=(a,b)=>{const A=applyH(PH.H,a),B=applyH(PH.H,b);return Math.hypot(A[0]-B[0],A[1]-B[1])};
+function itemVals(it){if(!PH.H)return null;
+  if(it.k==='line')return {len:planeD(it.p[0],it.p[1])};
+  const pl=it.p.map(p=>applyH(PH.H,p));let a=0,per=0;for(let i=0;i<pl.length;i++){const j=(i+1)%pl.length;a+=pl[i][0]*pl[j][1]-pl[j][0]*pl[i][1];per+=Math.hypot(pl[i][0]-pl[j][0],pl[i][1]-pl[j][1])}return {area:Math.abs(a)/2,per}}
+function addItem(k){
+  const r=$('pwrap').getBoundingClientRect(),c=toI([r.width/2,r.height/2]),d=Math.min(r.width,r.height)*.22/V.s,o=PH.items.length*18/V.s;
+  PH.items.push(k==='line'?{k,p:[[c[0]-d+o,c[1]+o],[c[0]+d+o,c[1]+o]]}:{k,p:[[c[0]-d+o,c[1]-d*.7+o],[c[0]+d+o,c[1]-d*.7+o],[c[0]+d+o,c[1]+d*.7+o],[c[0]-d+o,c[1]+d*.7+o]]});
+  PH.sel=PH.items.length-1;drawP();updP();
+}
+function updP(){$('pDel').disabled=PH.sel<0;$('pSave').disabled=!PH.items.length}
+
+function drawP(target=pctx,vw,big){
+  const r=$('pwrap').getBoundingClientRect(),cw=vw?vw.w:r.width,ch=vw?vw.h:r.height,v=vw||V;
+  const C=p=>[p[0]*v.s+v.ox,p[1]*v.s+v.oy],g=target,k=big?Math.max(1,cw/420):1;
+  g.clearRect(0,0,cw,ch);if(!PH.img)return;
+  g.drawImage(PH.img,v.ox,v.oy,PH.iw*v.s,PH.ih*v.s);
+  const Y='#ffd23f',poly=(pts,close)=>{g.beginPath();pts.forEach((p,i)=>{const q=C(p);i?g.lineTo(...q):g.moveTo(...q)});if(close)g.closePath()};
+  const stroke=(col,w)=>{g.lineJoin='round';g.lineCap='round';g.strokeStyle='rgba(0,0,0,.55)';g.lineWidth=(w+3)*k;g.stroke();g.strokeStyle=col;g.lineWidth=w*k;g.stroke()};
+  const knob=(p,col,on)=>{const q=C(p);g.beginPath();g.arc(q[0],q[1],(on?9:7)*k,0,7);g.fillStyle='rgba(0,0,0,.35)';g.fill();g.lineWidth=3*k;g.strokeStyle=col;g.stroke();g.beginPath();g.arc(q[0],q[1],1.6*k,0,7);g.fillStyle=col;g.fill()};
+  const pill=(q,txt,hl)=>{g.font=`700 ${14*k}px system-ui,Roboto,sans-serif`;const w=g.measureText(txt).width+18*k,h=28*k;g.fillStyle=hl?Y:'rgba(16,17,20,.85)';g.beginPath();g.roundRect(q[0]-w/2,q[1]-h/2,w,h,h/2);g.fill();g.fillStyle=hl?'#191300':'#fff';g.textAlign='center';g.textBaseline='middle';g.fillText(txt,q[0],q[1]+k)};
+  // reference quad
+  const q=PH.quad;
+  if(PH.step===1||big){poly(q,true);g.fillStyle='rgba(255,210,63,.14)';g.fill();stroke(Y,2)}
+  else{poly(q,true);g.setLineDash([6,5]);stroke('rgba(255,210,63,.8)',1.5);g.setLineDash([])}
+  if(PH.step===1&&!big){q.forEach(p=>knob(p,Y,true));const[W,Hh]=refSize();
+    const mid=(a,b)=>C([(a[0]+b[0])/2,(a[1]+b[1])/2]);pill(mid(q[0],q[1]),(W*100).toFixed(1)+' cm',true);pill(mid(q[1],q[2]),(Hh*100).toFixed(1)+' cm',true);return}
+  // items
+  PH.items.forEach((it,i)=>{const on=i===PH.sel&&!big,col=on?Y:'#fff',v2=itemVals(it);
+    if(it.k==='line'){poly(it.p);stroke(col,2.5);if(!big)it.p.forEach(p=>knob(p,col,on));const a=C(it.p[0]),b=C(it.p[1]);let nx=-(b[1]-a[1]),ny=b[0]-a[0];const nl=Math.hypot(nx,ny)||1;nx/=nl;ny/=nl;if(ny>0||(Math.abs(ny)<1e-3&&nx>0)){nx=-nx;ny=-ny}
+      const tw=(g.font=`700 ${14*k}px system-ui,Roboto,sans-serif`,g.measureText(len(v2.len)).width/2+12*k),off=Math.abs(nx)*tw+Math.abs(ny)*20*k;pill([(a[0]+b[0])/2+nx*off,(a[1]+b[1])/2+ny*off],len(v2.len),on)}
+    else{poly(it.p,true);g.fillStyle=on?'rgba(255,210,63,.2)':'rgba(255,255,255,.12)';g.fill();stroke(col,2.5);if(!big)it.p.forEach(p=>knob(p,col,on));
+      const c=it.p.reduce((s,p)=>[s[0]+p[0]/4,s[1]+p[1]/4],[0,0]);pill(C(c),area(v2.area),on)}});
+}
+function hitHandle(x,y){
+  const R=30;let best=null,bd=R;
+  const test=(p,ref)=>{const q=toC(p),d=Math.hypot(q[0]-x,q[1]-y);if(d<bd){bd=d;best=ref}};
+  if(PH.step===1)PH.quad.forEach((p,i)=>test(p,{quad:i}));
+  else{if(PH.sel>=0)PH.items[PH.sel].p.forEach((p,j)=>test(p,{i:PH.sel,j}));
+    if(!best)PH.items.forEach((it,i)=>it.p.forEach((p,j)=>test(p,{i,j})))}
+  return best;
+}
+function pickItem(x,y){ // tap on a line/area body to select it
+  for(let i=PH.items.length-1;i>=0;i--){const it=PH.items[i],pts=it.p.map(toC);
+    if(it.k==='line'){const[a,b]=pts,dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy||1)));if(Math.hypot(a[0]+t*dx-x,a[1]+t*dy-y)<20)return i}
+    else{let inside=false;for(let k=0,j=3;k<4;j=k++){const[xi,yi]=pts[k],[xj,yj]=pts[j];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)inside=!inside}if(inside)return i}}
+  return -1}
+const ptr=e=>{const r=pc.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]};
+let grab=null,moveFrom=null,pinch=null;const touches=new Map();
+const fitV=()=>{const r=$('pwrap').getBoundingClientRect();return Math.min(r.width/PH.iw,r.height/PH.ih)};
+function pinchStart(){const [a,b]=[...touches.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1]),m:[(a[0]+b[0])/2,(a[1]+b[1])/2],V:{...V}};grab=null;moveFrom=null;lp.hidden=true}
+pc.addEventListener('pointerdown',e=>{if(!PH.img)return;const[x,y]=ptr(e);touches.set(e.pointerId,[x,y]);pc.setPointerCapture(e.pointerId);
+  if(touches.size===2){pinchStart();drawP();return}if(touches.size>2)return;
+  const h=hitHandle(x,y);
+  if(h){grab={...h,off:(()=>{const p=h.quad!=null?PH.quad[h.quad]:PH.items[h.i].p[h.j],q=toC(p);return [q[0]-x,q[1]-y]})()};if(h.i!=null)PH.sel=h.i;showLoupe(x,y);drawP();updP();return}
+  if(PH.step===2){const i=pickItem(x,y);PH.sel=i;if(i>=0)moveFrom={x,y,orig:PH.items[i].p.map(p=>p.slice())};drawP();updP()}
+  if(!moveFrom)moveFrom={pan:true,x,y,V:{...V}}});
+pc.addEventListener('pointermove',e=>{if(!touches.has(e.pointerId))return;const[x,y]=ptr(e);touches.set(e.pointerId,[x,y]);
+  if(pinch&&touches.size===2){const [a,b]=[...touches.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]),m=[(a[0]+b[0])/2,(a[1]+b[1])/2],f=fitV();
+    const s=Math.max(f,Math.min(f*10,pinch.V.s*d/pinch.d)),ix=(pinch.m[0]-pinch.V.ox)/pinch.V.s,iy=(pinch.m[1]-pinch.V.oy)/pinch.V.s;
+    V={s,ox:m[0]-ix*s,oy:m[1]-iy*s};drawP();return}
+  if(grab){const p=toI([x+grab.off[0],y+grab.off[1]]);p[0]=Math.max(0,Math.min(PH.iw,p[0]));p[1]=Math.max(0,Math.min(PH.ih,p[1]));
+    if(grab.quad!=null)PH.quad[grab.quad]=p;else PH.items[grab.i].p[grab.j]=p;drawP();showLoupe(x+grab.off[0],y+grab.off[1]);return}
+  if(moveFrom?.pan){if(V.s>fitV()*1.01){V={...moveFrom.V,ox:moveFrom.V.ox+x-moveFrom.x,oy:moveFrom.V.oy+y-moveFrom.y};drawP()}return}
+  if(moveFrom&&PH.sel>=0){const dx=(x-moveFrom.x)/V.s,dy=(y-moveFrom.y)/V.s;PH.items[PH.sel].p=moveFrom.orig.map(p=>[p[0]+dx,p[1]+dy]);drawP()}});
+const endDrag=e=>{touches.delete(e.pointerId);if(touches.size<2)pinch=null;if(touches.size)return;
+  if(grab&&PH.step===1)orderQuad();grab=null;moveFrom=null;lp.hidden=true;
+  if(V.s<=fitV()*1.01)sizePC();else drawP()};
+pc.addEventListener('pointerup',endDrag);pc.addEventListener('pointercancel',endDrag);
+pc.addEventListener('dblclick',()=>sizePC());
+function showLoupe(x,y){
+  const r=$('pwrap').getBoundingClientRect(),S=124,Z=3;lp.hidden=false;
+  let lx=x-S/2,ly=y-S-46;if(ly<4)ly=y+46;lx=Math.max(4,Math.min(r.width-S-4,lx));lp.style.left=lx+'px';lp.style.top=ly+'px';
+  const ip=toI([x,y]),src=S/(V.s*Z),d=lp.width/S;
+  lctx.setTransform(1,0,0,1,0,0);lctx.fillStyle='#000';lctx.fillRect(0,0,lp.width,lp.height);
+  lctx.imageSmoothingEnabled=true;lctx.drawImage(PH.img,ip[0]-src/2,ip[1]-src/2,src,src,0,0,lp.width,lp.height);
+  lctx.strokeStyle='#ffd23f';lctx.lineWidth=2*d;lctx.beginPath();lctx.moveTo(lp.width/2,lp.height/2-14*d);lctx.lineTo(lp.width/2,lp.height/2+14*d);lctx.moveTo(lp.width/2-14*d,lp.height/2);lctx.lineTo(lp.width/2+14*d,lp.height/2);lctx.stroke();
+}
+function savePhoto(){
+  solveH();if(!PH.H||!PH.items.length)return;
+  const parts=[];PH.items.forEach(it=>{const v=itemVals(it);if(it.k==='line')parts.push({k:'len',v:v.len});else{parts.push({k:'area',v:v.area});parts.push({k:'per',v:v.per})}});
+  // thumbnail with the measurements drawn on it
+  const tw=Math.min(560,PH.iw),s=tw/PH.iw,th=Math.round(PH.ih*s),c=document.createElement('canvas');c.width=tw;c.height=th;
+  drawP(c.getContext('2d'),{w:tw,h:th,s,ox:0,oy:0},true);
+  let thumb='';try{thumb=c.toDataURL('image/jpeg',.72)}catch(e){}
+  const n=store.saved.filter(x=>x.src==='photo').length+1;
+  addSaved({src:'photo',label:'Photo '+n,parts,thumb});toast('Saved');$('photo').hidden=true;$('home').hidden=false;
+}
+
+/* ---------- boot ---------- */
+drawTape();renderUnits();renderSaved();checkAR();
+if('serviceWorker' in navigator&&window.top===window&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+// test hooks (used by automated checks only)
+window.__naap={homography,applyH,rayHeight,polyArea3,len,area,PH,store};
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
