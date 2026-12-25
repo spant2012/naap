@@ -427,7 +427,9 @@ $('bExport').onclick=()=>sheet(`<h3>Export ${store.saved.length} measurements</h
   $('eCsv').onclick=()=>{const q=v=>'"'+String(v).replace(/"/g,'""')+'"';
     const rows=[['Name','Note','Measured with','Part','Value','Date']];
     store.saved.forEach(x=>x.parts.forEach(p=>rows.push([x.label,x.note||'',x.src==='photo'?'Photo':'AR',PARTNAME[p.k],partTx(p),new Date(x.t).toLocaleString()])));
-    const blob=new Blob(['\ufeff'+rows.map(r=>r.map(q).join(',')).join('\r\n')],{type:'text/csv'}),a=document.createElement('a');
+    const csv=rows.map(r=>r.map(q).join(',')).join('\r\n');
+    if(window.top!==window){close();navigator.clipboard.writeText(csv).then(()=>toast('Files can\'t be saved in this preview, so the CSV text was copied')).catch(()=>toast('Files can\'t be saved in this preview'));return}
+    const blob=new Blob(['\ufeff'+csv],{type:'text/csv'}),a=document.createElement('a');
     a.href=URL.createObjectURL(blob);a.download='naap-measurements.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);close();toast('CSV file saved to Downloads')};
 });
 function addSaved(item){const it={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),t:Date.now(),...item};store.saved.unshift(it);if(store.saved.length>300)store.saved.length=300;persist();renderSaved();return it}
