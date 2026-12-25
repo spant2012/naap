@@ -32,6 +32,7 @@ object Settings {
                     Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = Ui.dpi(a, 6) })
             }
             col.addView(lr)
+            toggle("Snap to corners", "The ring jumps to a clear corner of a board, door or sheet near it", { store.snap }) { store.snap = it }
             toggle("Sounds", "A soft tick when a point is set", { store.sound }) { store.sound = it }
             toggle("Vibration", "A small buzz on taps and when the aim is steady", { store.haptic }) { store.haptic = it }
             toggle("Use depth", "Better on plain walls. Turn off if points jump.", { store.depth }) { store.depth = it }

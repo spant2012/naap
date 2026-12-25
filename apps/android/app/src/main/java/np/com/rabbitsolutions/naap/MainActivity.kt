@@ -84,6 +84,13 @@ class MainActivity : AppCompatActivity(), GLSurfaceView.Renderer {
     private var frameNo = 0L
     private val loupeBmp = arrayOfNulls<Bitmap>(2)
     private var loupeBuf: ByteBuffer? = null
+    private val invVP = FloatArray(16)
+    private var liveNormal: FloatArray? = null
+    @Volatile private var snapScreen: FloatArray? = null   // corner found in the camera picture, in screen pixels
+    private var cornerHit: Corner.Hit? = null
+    private var snapped = false
+    private var wasSnapped = false
+    @Volatile private var snapOn = true
     @Volatile private var lastParts: List<Part> = emptyList()
     @Volatile private var lastShape: List<FloatArray>? = null
 
@@ -151,7 +158,7 @@ class MainActivity : AppCompatActivity(), GLSurfaceView.Renderer {
 
     override fun onResume() {
         super.onResume()
-        unit = store.unit; cal = store.cal; Fx.init(this)
+        unit = store.unit; cal = store.cal; snapOn = store.snap; Fx.init(this)
         findViewById<TextView>(R.id.btnUnit).text = unit
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CAMERA), 1); return
@@ -244,7 +251,7 @@ class MainActivity : AppCompatActivity(), GLSurfaceView.Renderer {
         if (sc.reticleState < 2) { overlay.loupe = null; return }
         val size = max(64, (min(viewW, viewH) * 0.12f).toInt())
         if (viewW < size || viewH < size) return
-        val c = sc.live ?: floatArrayOf(viewW / 2f, viewH / 2f)
+        val c = floatArrayOf(viewW / 2f, viewH / 2f)
         val x = (c[0] - size / 2).toInt().coerceIn(0, viewW - size)
         val y = (viewH - c[1] - size / 2).toInt().coerceIn(0, viewH - size)
         val buf = loupeBuf?.takeIf { it.capacity() == size * size * 4 } ?: ByteBuffer.allocateDirect(size * size * 4).order(ByteOrder.nativeOrder()).also { loupeBuf = it }
@@ -254,7 +261,17 @@ class MainActivity : AppCompatActivity(), GLSurfaceView.Renderer {
         val b = loupeBmp[k]?.takeIf { it.width == size } ?: Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { loupeBmp[k] = it }
         buf.position(0); b.copyPixelsFromBuffer(buf)
         overlay.loupe = b
+        // look for a clear corner near the ring
+        if (snapOn && pointMode()) {
+            val radius = min(size / 2f - 6, 30 * resources.displayMetrics.density)
+            val h = Corner.find(buf, size, radius, cornerHit)
+            cornerHit = h
+            snapScreen = h?.let { floatArrayOf(x + it.x, viewH - y - size + it.y) }
+        } else { cornerHit = null; snapScreen = null }
     }
+
+    /** Modes where the ring picks a point on a surface (not while aiming at a height). */
+    private fun pointMode() = !aimsHeight() && mode != Mode.DISTANCE
 
     /** Full camera picture for the saved photo (taken on the camera thread). */
     private fun grabFrame(): Bitmap {
@@ -273,6 +290,7 @@ class MainActivity : AppCompatActivity(), GLSurfaceView.Renderer {
         cam.getProjectionMatrix(proj, 0, 0.03f, 100f)
         cam.getViewMatrix(view, 0)
         Matrix.multiplyMM(vp, 0, proj, 0, view, 0)
+        Matrix.invertM(invVP, 0, vp, 0)
         val scr: (FloatArray?) -> FloatArray? = { p ->
             if (p == null) null else {
                 val o = FloatArray(4)
@@ -314,7 +332,7 @@ class MainActivity : AppCompatActivity(), GLSurfaceView.Renderer {
                 else -> false
             }
             if (!ok) continue
-            hitPos = p
+            hitPos = p; liveNormal = h.hitPose.yAxis
             if (t is Plane) { heldPlane = p to h.hitPose.yAxis; heldUntil = now + 5000 }
             lastHitAt = now
             break
@@ -327,7 +345,7 @@ class MainActivity : AppCompatActivity(), GLSurfaceView.Renderer {
                 val den = V.dot(hp.second, dir)
                 if (abs(den) > 0.64f) {
                     val t = V.dot(V.sub(hp.first, cp), hp.second) / den
-                    if (t in 0.08f..6f) { hitPos = V.add(cp, V.mul(dir, t)); held = true }
+                    if (t in 0.08f..6f) { hitPos = V.add(cp, V.mul(dir, t)); held = true; liveNormal = hp.second }
                 }
             }
         }
@@ -346,8 +364,23 @@ class MainActivity : AppCompatActivity(), GLSurfaceView.Renderer {
         } else {
             samples.clear(); steady = false; live = null
         }
-        if (steady && !wasSteady) runOnUiThread { Fx.snap(overlay) }
-        wasSteady = steady
+        // Corner snap: move the point to the corner seen in the picture, on the same surface,
+        // but only if it lands close by. Otherwise keep the plain aim.
+        snapped = false
+        val ss = snapScreen; val ln = liveNormal; val lv0 = live
+        if (snapOn && ss != null && ln != null && lv0 != null && pointMode()) {
+            val ray = rayAt(ss[0], ss[1])
+            if (ray != null) {
+                val den = V.dot(ln, ray.second)
+                if (abs(den) > 0.2f) {
+                    val t = V.dot(V.sub(lv0, ray.first), ln) / den
+                    val q = V.add(ray.first, V.mul(ray.second, t))
+                    if (t in 0.08f..6f && V.dist(q, lv0) < 0.12f) { live = q; snapped = true }
+                }
+            }
+        }
+        if ((steady && !wasSteady) || (snapped && !wasSnapped)) runOnUiThread { Fx.snap(overlay) }
+        wasSteady = steady; wasSnapped = snapped
 
         // Heights are read from the aim: Height after the base, Room after the floor, Box after 3 corners.
         if (!done && aimsHeight()) {
@@ -358,6 +391,7 @@ class MainActivity : AppCompatActivity(), GLSurfaceView.Renderer {
         val away = if (live != null) String.format(Locale.US, " · %.2f m away", liveDist * cal) else ""
         val chip = when {
             live == null -> ""
+            snapped -> "Corner$away"
             held -> "Held surface$away"
             steady -> "Steady$away"
             else -> "Hold still…$away"
@@ -370,6 +404,18 @@ class MainActivity : AppCompatActivity(), GLSurfaceView.Renderer {
             else -> ""
         }
         publish(frame, scr, chip, banner, if (live == null) 1 else if (steady) 3 else 2)
+    }
+
+    /** Camera ray through a screen pixel: origin and direction. */
+    private fun rayAt(sx: Float, sy: Float): Pair<FloatArray, FloatArray>? {
+        val nx = 2 * sx / viewW - 1; val ny = 1 - 2 * sy / viewH
+        val a = FloatArray(4); val b = FloatArray(4)
+        Matrix.multiplyMV(a, 0, invVP, 0, floatArrayOf(nx, ny, -1f, 1f), 0)
+        Matrix.multiplyMV(b, 0, invVP, 0, floatArrayOf(nx, ny, 1f, 1f), 0)
+        if (abs(a[3]) < 1e-9f || abs(b[3]) < 1e-9f) return null
+        val p = floatArrayOf(a[0] / a[3], a[1] / a[3], a[2] / a[3]); val q = floatArrayOf(b[0] / b[3], b[1] / b[3], b[2] / b[3])
+        val d = V.sub(q, p); val l = V.len(d)
+        return if (l < 1e-6f) null else p to V.mul(d, 1 / l)
     }
 
     private fun aimsHeight() = (mode == Mode.HEIGHT && anchors.size == 1) || (mode == Mode.ROOM && floorClosed) || (mode == Mode.BOX && anchors.size == 3)
@@ -561,7 +607,7 @@ class MainActivity : AppCompatActivity(), GLSurfaceView.Renderer {
         val aiming = aimsHeight() && !done
         overlay.scene = Scene(
             pts = p.map { scr(it) }, closed = closed, labels = labels, live = scr(lv),
-            rubber = rubber, reticleState = if (aiming) 2 else ret, heightLine = hline, ticks = ticks,
+            rubber = rubber, reticleState = if (aiming) 2 else if (snapped) 3 else ret, heightLine = hline, ticks = ticks, corner = snapped && !aiming,
             big = big, sub = sub, chip = if (aiming) "Aim at the top" else chip, banner = banner
         )
     }

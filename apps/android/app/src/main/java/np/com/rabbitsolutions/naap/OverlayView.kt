@@ -34,6 +34,7 @@ data class Scene(
     val reticleState: Int = 0,                      // 0 none, 1 searching, 2 found, 3 steady
     val heightLine: Pair<FloatArray?, FloatArray?>? = null,
     val ticks: List<FloatArray> = emptyList(),      // x1, y1, x2, y2, major (0 or 1)
+    val corner: Boolean = false,                    // the ring has snapped to a corner
     val big: String = "",
     val sub: String = "",
     val chip: String = "",
@@ -119,6 +120,17 @@ class OverlayView(ctx: Context, attrs: AttributeSet? = null) : View(ctx, attrs) 
             c.drawCircle(cx, cy, 2.5f * dp, dot)
         } else {
             val x = s.live?.get(0) ?: cx; val y = s.live?.get(1) ?: cy
+            if (s.corner) {
+                // gold brackets around the corner it found, and a thin line back to the middle
+                val g = 14 * dp; val k = 7 * dp
+                ret.color = gold
+                c.drawLine(cx, cy, x, y, Paint(ret).apply { alpha = 90; strokeWidth = 1.4f * dp })
+                for ((sx, sy) in listOf(-1f to -1f, 1f to -1f, 1f to 1f, -1f to 1f)) {
+                    c.drawLine(x + sx * g, y + sy * g, x + sx * (g - k), y + sy * g, ret)
+                    c.drawLine(x + sx * g, y + sy * g, x + sx * g, y + sy * (g - k), ret)
+                }
+                c.drawCircle(x, y, 3.2f * dp, Paint(dot).apply { color = gold })
+            } else {
             val steady = s.reticleState == 3
             val rad = (if (steady) 13f else 17f + 2 * breath) * dp
             ret.color = if (steady) gold else Color.WHITE
@@ -128,6 +140,7 @@ class OverlayView(ctx: Context, attrs: AttributeSet? = null) : View(ctx, attrs) 
             val g = 25 * dp; val k = 6 * dp
             c.drawLine(x - g, y, x - g + k, y, ret); c.drawLine(x + g - k, y, x + g, y, ret)
             c.drawLine(x, y - g, x, y - g + k, ret); c.drawLine(x, y + g - k, x, y + g, ret)
+            }
         }
 
         // magnifier of what's under the ring

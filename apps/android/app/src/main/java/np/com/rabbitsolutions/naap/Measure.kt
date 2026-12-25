@@ -226,6 +226,9 @@ class Store(ctx: Context) {
     var land: String
         get() = sp.getString("land", "off") ?: "off"
         set(v) { sp.edit().putString("land", v).apply() }
+    var snap: Boolean
+        get() = sp.getBoolean("snap", true)
+        set(v) { sp.edit().putBoolean("snap", v).apply() }
     var onboarded: Boolean
         get() = sp.getBoolean("onboarded", false)
         set(v) { sp.edit().putBoolean("onboarded", v).apply() }
