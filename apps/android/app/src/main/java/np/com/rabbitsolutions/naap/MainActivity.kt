@@ -90,6 +90,7 @@ class MainActivity : AppCompatActivity(), GLSurfaceView.Renderer {
     private var cornerHit: Corner.Hit? = null
     private var snapped = false
     private var wasSnapped = false
+    private var lastBuzz = 0L
     @Volatile private var snapOn = true
     @Volatile private var lastParts: List<Part> = emptyList()
     @Volatile private var lastShape: List<FloatArray>? = null
@@ -263,7 +264,7 @@ class MainActivity : AppCompatActivity(), GLSurfaceView.Renderer {
         overlay.loupe = b
         // look for a clear corner near the ring
         if (snapOn && pointMode()) {
-            val radius = min(size / 2f - 6, 30 * resources.displayMetrics.density)
+            val radius = min(size / 2f - 6, 18 * resources.displayMetrics.density)
             val h = Corner.find(buf, size, radius, cornerHit)
             cornerHit = h
             snapScreen = h?.let { floatArrayOf(x + it.x, viewH - y - size + it.y) }
@@ -320,23 +321,27 @@ class MainActivity : AppCompatActivity(), GLSurfaceView.Renderer {
         // a stray feature point far away is what makes a reading jump by many metres.
         var hitPos: FloatArray? = null
         var held = false
+        // Prefer, in order: a mapped plane, a depth point, then a feature point. Planes are the most exact.
+        var bestRank = 9
         for (h in frame.hitTest(viewW / 2f, viewH / 2f)) {
             val t = h.trackable
             val p = h.hitPose.translation
             val d = V.dist(p, cp)
             if (d < 0.08f || d > 6f) continue
-            val ok = when (t) {
-                is Plane -> t.trackingState == TrackingState.TRACKING && t.isPoseInPolygon(h.hitPose) && t.subsumedBy == null
-                is DepthPoint -> useDepth && d <= 4f
-                is Point -> t.orientationMode == Point.OrientationMode.ESTIMATED_SURFACE_NORMAL && d <= 3f
-                else -> false
+            val rank = when (t) {
+                is Plane -> if (t.trackingState == TrackingState.TRACKING && t.isPoseInPolygon(h.hitPose) && t.subsumedBy == null) 0 else 9
+                is DepthPoint -> if (useDepth && d <= 4f) 1 else 9
+                is Point -> if (t.orientationMode == Point.OrientationMode.ESTIMATED_SURFACE_NORMAL && d <= 3f) 2 else 9
+                else -> 9
             }
-            if (!ok) continue
-            hitPos = p; liveNormal = h.hitPose.yAxis
-            if (t is Plane) { heldPlane = p to h.hitPose.yAxis; heldUntil = now + 5000 }
-            lastHitAt = now
-            break
+            // a plane just behind a stray point still wins
+            if (rank < bestRank && (hitPos == null || d - V.dist(hitPos!!, cp) < 0.05f)) {
+                bestRank = rank; hitPos = p; liveNormal = h.hitPose.yAxis
+                if (t is Plane) { heldPlane = p to h.hitPose.yAxis; heldUntil = now + 5000 }
+            }
+            if (bestRank == 0) break
         }
+        if (hitPos != null) lastHitAt = now
         val dir = cam.pose.zAxis.let { floatArrayOf(-it[0], -it[1], -it[2]) }
         if (hitPos == null) {
             // keep measuring on the last real surface for a few seconds
@@ -375,11 +380,11 @@ class MainActivity : AppCompatActivity(), GLSurfaceView.Renderer {
                 if (abs(den) > 0.2f) {
                     val t = V.dot(V.sub(lv0, ray.first), ln) / den
                     val q = V.add(ray.first, V.mul(ray.second, t))
-                    if (t in 0.08f..6f && V.dist(q, lv0) < 0.12f) { live = q; snapped = true }
+                    if (t in 0.08f..6f && V.dist(q, lv0) < 0.08f) { live = q; snapped = true }
                 }
             }
         }
-        if ((steady && !wasSteady) || (snapped && !wasSnapped)) runOnUiThread { Fx.snap(overlay) }
+        if (((steady && !wasSteady) || (snapped && !wasSnapped)) && now - lastBuzz > 400) { lastBuzz = now; runOnUiThread { Fx.snap(overlay) } }
         wasSteady = steady; wasSnapped = snapped
 
         // Heights are read from the aim: Height after the base, Room after the floor, Box after 3 corners.

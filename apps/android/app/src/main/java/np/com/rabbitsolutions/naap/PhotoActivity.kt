@@ -50,7 +50,7 @@ class PhotoActivity : Activity() {
         val (root, col) = Ui.screen(this, "Photo")
         pv = PhotoView(this) { update() }
         col.addView(pv, Ui.lp(h = 0, weight = 1f))
-        info = Ui.text(this, "", 14f, Ui.INK).apply { setPadding(Ui.dpi(this@PhotoActivity, 18), Ui.dpi(this@PhotoActivity, 10), Ui.dpi(this@PhotoActivity, 18), Ui.dpi(this@PhotoActivity, 4)) }
+        info = Ui.text(this, "", 14f, Ui.INK).apply { minLines = 4; maxLines = 6;  setPadding(Ui.dpi(this@PhotoActivity, 18), Ui.dpi(this@PhotoActivity, 10), Ui.dpi(this@PhotoActivity, 18), Ui.dpi(this@PhotoActivity, 4)) }
         col.addView(info)
         bar = Ui.vbox(this).apply { setPadding(Ui.dpi(this@PhotoActivity, 14), Ui.dpi(this@PhotoActivity, 6), Ui.dpi(this@PhotoActivity, 14), Ui.dpi(this@PhotoActivity, 20)) }
         col.addView(bar)
@@ -229,7 +229,10 @@ class PhotoView(c: Context, val changed: () -> Unit) : View(c) {
 
     private fun baseScale(): Float { val b = bmp ?: return 1f; return min(width / b.width.toFloat(), height / b.height.toFloat()) }
     private fun fit() { val b = bmp ?: return; scale = baseScale(); tx = (width - b.width * scale) / 2; ty = (height - b.height * scale) / 2 }
-    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { fit() }
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        // keep the user's zoom when the screen below changes size; only fit on first layout
+        if (ow == 0 || oh == 0 || scale == 0f) fit() else { tx += (w - ow) / 2f; ty += (h - oh) / 2f; scale = scale.coerceAtLeast(baseScale()) }
+    }
 
     private fun toScreen(p: FloatArray) = floatArrayOf(p[0] * scale + tx, p[1] * scale + ty)
     private fun toPhoto(x: Float, y: Float) = floatArrayOf((x - tx) / scale, (y - ty) / scale)
@@ -292,6 +295,11 @@ class PhotoView(c: Context, val changed: () -> Unit) : View(c) {
                     changed()
                 } else { tx += e.x - lastX; ty += e.y - lastY }
                 lastX = e.x; lastY = e.y; dragAt = floatArrayOf(e.x, e.y); invalidate()
+            }
+            MotionEvent.ACTION_POINTER_UP -> {
+                // carry on panning from the finger that stays down, without a jump
+                val keep = if (e.actionIndex == 0) 1 else 0
+                lastX = e.getX(keep); lastY = e.getY(keep)
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { drag = null; dragAt = null; invalidate() }
         }
